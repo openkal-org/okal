@@ -13,6 +13,8 @@ provides-interfaces = ["openkal.abort", "openkal.env", "openkal.memory", "openka
 
 [dependencies]
 openkal = "^0.27.0"
+# What the processor does, by the same names for each of them.
+openarch = { git = "https://github.com/openlifa/openarch", rev = "43dd7d2bafa9c400c015e3627b398884098e7bae", default-features = false, features = ["backend-x86-64"] }
 
 [build]
 # No exception leaves a C entry point, and the stack protector's value lies in thread-local storage

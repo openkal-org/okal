@@ -7,8 +7,8 @@
 namespace base {
 
 struct Task {
-    kal_uintptr stack_pointer = 0;  // while it does not run
-    kal_uintptr storage = 0;        // its thread-local names
+    alignas(16) unsigned char context[128] = {};  // while it does not run; openarch's
+    void* storage = nullptr;                      // its thread-local names
     unsigned char* stack = nullptr;
     kal_uintptr stack_size = 0;
     void (*entry)(void*) = nullptr;
@@ -35,20 +35,15 @@ void yield();
 // Called before another task runs and after, for what a kernel above has to change with it.
 void on_switch(void (*hook)(Task& next));
 
-// What the processor does for it.
+// A block for thread-local names, in zeroed memory; its address as the compiler uses it.
+void* storage(unsigned char* block);
+kal_uintptr storage_size();
+
+// What each processor does in its own way, beside what openarch has for all.
 namespace processor {
 void begin_interrupts();
-// Saves one and goes on with the other.
-void go(Task& from, Task& to);
-// A stack on which the task begins.
-kal_uintptr first(Task& task);
-// A block for thread-local names, in zeroed memory; its address as the compiler uses it.
-kal_uintptr storage(unsigned char* block);
-kal_uintptr storage_size();
-void use_storage(kal_uintptr address);
-// An interrupt at this moment, at the latest; and sleeps until there is any.
+// An interrupt at this moment, at the latest.
 void interrupt_at(kal_u64 nanoseconds);
-void rest();
 }  // namespace processor
 
 }  // namespace base

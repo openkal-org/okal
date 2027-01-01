@@ -33,7 +33,7 @@ by one interface, the **port**. Everything else is there once, so a program find
 `system` stands on the port. In a page the port is the page's, and there is no `base`: the browser has tasks, time and
 memory. On a machine the port stands on `base`, which is okal's scheduler and its allocator. How a processor switches
 tasks, takes a trap and maps a page is [openarch](https://github.com/openlifa/openarch)'s, for every architecture; `base`
-decides who runs. *(For now it has x86-64 code of its own, which openarch's replaces.)*
+decides who runs. What is left to write for an architecture is its start, its clock and its interrupt controller.
 
 `base` by itself is for one program that is linked with it, on a processor without an MMU. An interface that is not there
 is missing when the program is linked (openkal, clause 6.1), so a composition needs no name in openkal. These two names

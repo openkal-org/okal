@@ -118,7 +118,7 @@ void* __dso_handle = &__dso_handle;
 }
 
 extern "C" [[noreturn]] void okal_begin(kal_uintptr parameters) {
-    machine::begin_gates();
+    machine::begin_traps();
     machine::begin_memory(parameters);
     machine::begin_arguments(parameters);
     machine::begin_time();

@@ -1,6 +1,7 @@
 // openkal.task for the kernel itself.
 #include "tasks.h"
 
+#include <openarch/abi.h>
 #include <openkal/abort.h>
 #include <openkal/memory.h>
 #include <openkal/task.h>
@@ -77,7 +78,7 @@ void others() {
             if (at->until < until)
                 until = at->until;
         base::processor::interrupt_at(until);
-        base::processor::rest();
+        arch_cpu_rest();
     }
     if (next == g_running)
         return;
@@ -85,8 +86,8 @@ void others() {
     g_running = next;
     if (g_hook)
         g_hook(*next);
-    base::processor::use_storage(next->storage);
-    base::processor::go(from, *next);
+    arch_cpu_set_tls(next->storage);
+    arch_context_switch(from.context, next->context);
     // Here the task that left goes on, and whoever ran before it may be over.
     if (g_gone)
         free(g_gone), g_gone = nullptr;
@@ -95,12 +96,12 @@ void others() {
 }  // namespace
 
 void base::begin_tasks() {
-    g_first.block_size = processor::storage_size();
+    g_first.block_size = storage_size();
     g_first.block = static_cast<unsigned char*>(kal_alloc(g_first.block_size, 64));
     if (!g_first.block)
         kal_abort("okal: no memory for the first task", 34);
-    g_first.storage = processor::storage(g_first.block);
-    processor::use_storage(g_first.storage);
+    g_first.storage = storage(g_first.block);
+    arch_cpu_set_tls(g_first.storage);
 }
 
 base::Task& base::running() {
@@ -111,7 +112,7 @@ void base::on_switch(void (*hook)(Task&)) {
 }
 
 // Where a task begins, on its own stack.
-extern "C" [[noreturn]] void okal_task_begins() {
+[[noreturn]] static void begins(void*) {
     if (g_gone)
         free(g_gone), g_gone = nullptr;
     g_running->entry(g_running->argument);
@@ -126,16 +127,16 @@ base::Task* base::start(void (*entry)(void*), void* argument, kal_uintptr stack_
     *task = Task{};
     task->stack_size = ((stack_size < kLeast ? kLeast : stack_size) + kUnit - 1) & ~(kUnit - 1);
     task->stack = static_cast<unsigned char*>(kal_alloc(task->stack_size, 16));
-    task->block_size = processor::storage_size();
+    task->block_size = storage_size();
     task->block = static_cast<unsigned char*>(kal_alloc(task->block_size, 64));
     if (!task->stack || !task->block) {
         free(task);
         return nullptr;
     }
-    task->storage = processor::storage(task->block);
+    task->storage = storage(task->block);
     task->entry = entry;
     task->argument = argument;
-    task->stack_pointer = processor::first(*task);
+    arch_context_init(task->context, begins, nullptr, task->stack + task->stack_size);
     g_ready.add(*task);
     return task;
 }
