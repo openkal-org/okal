@@ -17,7 +17,7 @@ main = "src/main.cpp"
 mcpplibs.okal = { path = "../.." }
 
 mcpplibs.okal-base = { path = "../../platform/base" }
-mcpplibs.std-freestanding-nolibc = { git = "https://github.com/mcpplibs/std-freestanding-nolibc", rev = "daf9216835c6396fb40dae97a9f1fc1e46166d2c" }
+mcpplibs.std-freestanding-nolibc = { git = "https://github.com/mcpplibs/std-freestanding-nolibc", rev = "97e0f09d82e983433c05a6341b93f3c0e013e06f" }
 openarch = { git = "https://github.com/openlifa/openarch", rev = "35b7402fb4c8102c50bf26d19fa830436655d3b1", default-features = false, features = ["backend-x86-64"] }
 
 [build]
@@ -26,3 +26,8 @@ flags = [{ glob = "src/entries.cpp", cxxflags = ["-fno-stack-protector", "-fno-s
 
 [target.'cfg(os = "okal")']
 platform = { path = "../../platform" }
+
+# For size, with the whole program seen at the link: as fast as for speed, and two thirds as large.
+[profile.release]
+opt = "z"
+lto = true

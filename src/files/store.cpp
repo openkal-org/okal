@@ -836,6 +836,7 @@ int Store::commit() {
 // --- reading what there is -----------------------------------------------------------------------
 
 int Store::open(port::Medium& medium, Size most, bool runs, std::string_view from) {
+    keep_by(nullptr);
     size_ = medium.size();
     most_ = std::max(most, size_);
     space_.begin(kSupers, most_);
@@ -877,6 +878,7 @@ int Store::open(port::Medium& medium, Size most, bool runs, std::string_view fro
             return kNotFound;
         medium_ = &medium;
         is_running_ = runs;
+        keep_by(this);
         touch(volume().root());
         return kOk;
     }
@@ -896,12 +898,14 @@ int Store::open(port::Medium& medium, Size most, bool runs, std::string_view fro
     }
     medium_ = error ? nullptr : &medium;
     is_running_ = runs && !error;
+    keep_by(error ? nullptr : this);
     if (!error && !from.empty())
         touch(volume().root());
     return error;
 }
 
 void Store::close() {
+    keep_by(nullptr);
     medium_ = nullptr;
     segments_.clear();
     touched_.clear();

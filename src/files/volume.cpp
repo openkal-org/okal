@@ -3,7 +3,6 @@ import okal.library;
 import :port;
 import :object;
 import :process;
-import :store;
 import :types;
 import :volume;
 
@@ -24,6 +23,19 @@ Volume& volume() {
     return *one;
 }
 
+namespace {
+struct Nothing final : Keeping {};
+constinit Nothing g_nothing;
+constinit Keeping* g_keeping = &g_nothing;
+}  // namespace
+
+Keeping& keeping() {
+    return *g_keeping;
+}
+void keep_by(Keeping* by) {
+    g_keeping = by ? by : &g_nothing;
+}
+
 // --- nodes ---------------------------------------------------------------------------------------
 
 Node::Node(int of) : kind(of), identity(++g_identity), modified(port::wall()), changed(modified) {}
@@ -36,12 +48,12 @@ void Node::was_modified() {
         static_cast<Directory&>(*this).tell();
     else if (parent)
         parent->tell();
-    store().touch(*this);
+    keeping().touch(*this);
 }
 
 void Node::was_changed() {
     changed = std::max(port::wall(), changed + 1);
-    store().touch(*this);
+    keeping().touch(*this);
 }
 
 // --- contents ------------------------------------------------------------------------------------
@@ -86,7 +98,7 @@ void Contents::let_go(Part& part) {
     if (part.block)
         volume().forget(*part.block);
     if (part.place)
-        store().release(node_, part.place, part.size);
+        keeping().release(node_, part.place, part.size);
     part.block = {};
     part.size = 0;
     part.place = 0;
@@ -94,11 +106,11 @@ void Contents::let_go(Part& part) {
 
 void Contents::note(Size index) {
     Part& part = parts_[index];
-    if (part.is_noted || !store().is_there())
+    if (part.is_noted || !keeping().is_there())
         return;
     part.is_noted = true;
     noted_.push_back(static_cast<std::uint32_t>(index));
-    store().touch(node_);
+    keeping().touch(node_);
 }
 
 // The bytes of a part that has some; null where the store cannot give them.
@@ -106,7 +118,7 @@ const std::byte* Contents::bytes(Size index) {
     Part& part = parts_[index];
     if (!part.block) {
         Ref<Block> block = Block::of(std::min(kPart, std::bit_ceil(Size{part.size})));
-        if (!block || !store().load(part.place, {block->bytes.get(), part.size}))
+        if (!block || !keeping().load(part.place, {block->bytes.get(), part.size}))
             return nullptr;
         part.block = std::move(block);
     }
@@ -197,7 +209,7 @@ int Contents::change(Size index, Size within, Size size, auto&& fill) {
         return kInvalid;
     const Size had = part.size;
     if (part.place) {
-        store().release(node_, part.place, part.size);
+        keeping().release(node_, part.place, part.size);
         part.place = 0;
     }
     if (part.block)
@@ -267,7 +279,7 @@ int Contents::resize(Size size) {
     parts_.resize(count);
     if (parts_.capacity() / 2 > count)
         parts_.shrink_to_fit();
-    if (store().is_there())
+    if (keeping().is_there())
         for (Size index = had; index < count && index < longest_; ++index)
             note(index);
     longest_ = std::max(longest_, count);
@@ -275,7 +287,7 @@ int Contents::resize(Size size) {
         if (Part& last = parts_.back(); last.size > size % kPart) {
             const Size less = size % kPart;
             if (last.place)
-                store().release(node_, last.place, last.size, less);
+                keeping().release(node_, last.place, last.size, less);
             last.size = static_cast<std::uint32_t>(less);
             note(count - 1);
         }
@@ -313,7 +325,7 @@ void Directory::restore(std::string_view called, Ref<Node> node) {
         if (before->parent == this && before->name == called)
             before->parent = nullptr;
         --before->names;
-        store().touch(*before);
+        keeping().touch(*before);
     }
     if (!node)
         return;
@@ -324,8 +336,8 @@ void Directory::restore(std::string_view called, Ref<Node> node) {
 }
 
 void Directory::add(std::string_view called, Ref<Node> node) {
-    store().touch(*node);
-    store().name(*this, called);
+    keeping().touch(*node);
+    keeping().name(*this, called);
     restore(called, std::move(node));
     was_modified();
 }
@@ -340,8 +352,8 @@ Ref<Node> Directory::remove(std::string_view called) {
     if (node->parent == this && node->name == called)
         node->parent = nullptr;
     --node->names;
-    store().touch(*node);
-    store().name(*this, called);
+    keeping().touch(*node);
+    keeping().name(*this, called);
     was_modified();
     return node;
 }

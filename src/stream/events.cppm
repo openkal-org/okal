@@ -36,8 +36,7 @@ public:
     int submit(Operation operation);
     void post(Size tag);
     int cancel(Size tag);
-    // The handle is released: what was submitted upon it is cancelled.
-    void released(Word number);
+    void released(Word number) override;
     Word wait(Guard& guard, Word out, Size count, Size until);
 private:
     bool carry_out(Guard& guard, Operation& operation);

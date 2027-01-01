@@ -64,10 +64,11 @@ checks the limits is planned.
 | tasks | priorities, waiting at a word, a clock; no memory that is given out | sensors, control, microcontrollers | 3 KB | planned; a trial on 32-bit RISC-V is 1.1 KB with its program |
 | base | memory, streams, random numbers, arguments | one program | 16 KB | 12 KB on x86-64, with address spaces |
 | small | programs, files in memory, pipes | a device with one purpose | 150 KB | planned |
-| system | all of openkal but devices | virtual machines, containers | 300 KB | 287 KB |
+| system | all of openkal but devices | virtual machines, containers | 300 KB | 184 KB |
 | whole | a disk and a network | machines of every kind | 500 KB | planned |
 
-The size is the code and the constants of a kernel that is built for speed, with nothing of a program.
+The size is the code and the constants of a kernel, with nothing of a program. It is built for size and seen whole at the link,
+which is as fast here as a build for speed: a call 590 ns, a file of 1 MiB written in 82 µs, in a virtual machine.
 
 ## 3. The kernel *(built)*
 
@@ -212,4 +213,4 @@ machine is read only by the version that kept it; a volume by every later one.
 | loading images in the kernel | the kernel would read files of strangers; the loader is there already and runs without rights |
 | a small kernel beside the large one | two schedulers and two meanings of waiting; the large one begins with the small one's tasks |
 | a target of okal's own for programs | each program would be built once more, and libraries would have to know okal |
-| a C library beneath the kernel | with one the kernel had 1152 KB in place of 287, for files, connections and locales that it has itself or does not use |
+| a C library beneath the kernel | with one the kernel had 1152 KB, and 287 without, built alike; for files, connections and locales that it has itself or does not use |

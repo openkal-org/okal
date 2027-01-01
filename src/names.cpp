@@ -55,7 +55,7 @@ void close(Handle kind, Word number) {
         return;
     // What was submitted upon it is cancelled, in every queue there is.
     if (handles.was_submitted(number))
-        handles.each<Events>(Handle::event, [&](Events& events) { events.released(number); });
+        handles.each<Object>(Handle::event, [&](Object& queue) { queue.released(number); });
     handles.remove(kind, number);
 }
 

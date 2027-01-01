@@ -20,6 +20,8 @@ public:
         if (--holders_ == 0)
             delete this;
     }
+    // To a queue: a handle is released, and what was submitted upon it is cancelled.
+    virtual void released(Word) {}
     // Whether somebody holds it beside whoever asks.
     bool is_shared() const {
         return holders_ > 1;

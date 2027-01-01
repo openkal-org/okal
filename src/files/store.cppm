@@ -17,15 +17,7 @@ import :volume;
 
 export namespace okal {
 
-// Who has the lock and can let it go to wait: a task in its program, or the keeper's worker.
-struct Holding {
-    Holding(Guard& of) : guard(&of) {}
-    Holding(Outside& of) : keeper(&of) {}
-    Guard* guard = nullptr;
-    Outside* keeper = nullptr;
-};
-
-class Store {
+class Store final : public Keeping {
 public:
     static constexpr Size kUnit = 4096;
 
@@ -40,7 +32,7 @@ public:
     void least_log(Size size) {
         least_log_ = size;
     }
-    bool is_there() const {
+    bool is_there() const override {
         return medium_ != nullptr;
     }
 
@@ -53,26 +45,14 @@ public:
     // Writes what changed, at once. For `run', and for tests.
     int commit();
 
-    // --- what the volume tells it, with the lock held
-    // ---------------------------------------------
-    void touch(Node& node);
-    void name(Directory& directory, std::string_view called);
-    // Of so many bytes the store had at a place for a file, those behind the first `size' are its
-    // no longer.
-    void release(const Node& of, std::uint32_t place, Size had, Size size = 0);
-    // Reads while the caller holds the lock, for those that cannot let it go.
-    bool load(std::uint32_t place, std::span<std::byte> to);
-
-    // --- waiting for it
-    // --------------------------------------------------------------------------- The parts of a
-    // range that are to be read are in memory after this, or those of which a write leaves
-    // something; what could not be had is read when it is used, with the lock held. `waited' is set
-    // where the lock was let go in between: what was known before may be otherwise.
-    int fetch(Holding held, File& file, Size offset, Size size, bool writes, bool& waited);
-    // Memory for so many bytes that are to be written.
-    int make_room(Holding held, Size size, bool& waited);
-    // Everything that was done before is written.
-    int settle(Holding held);
+    // --- what the volume tells it, and what waits for it ---
+    void touch(Node& node) override;
+    void name(Directory& directory, std::string_view called) override;
+    void release(const Node& of, std::uint32_t place, Size had, Size size = 0) override;
+    bool load(std::uint32_t place, std::span<std::byte> to) override;
+    int fetch(Holding held, File& file, Size offset, Size size, bool writes, bool& waited) override;
+    int make_room(Holding held, Size size, bool& waited) override;
+    int settle(Holding held) override;
     // Asks for the same without waiting; `settled' says how far it is.
     Size ask();
     Size settled() const {
@@ -82,27 +62,19 @@ public:
         return refused_;
     }
 
-    Size most() const {
+    Size most() const override {
         return most_;
     }
-    Size taken() const {
+    Size taken() const override {
         return space_.taken();
     }
 
-    // --- the volume as it was, by names
-    // -----------------------------------------------------------
-    // What a snapshot has stays on the medium, and is not written over, until it is removed.
-    struct Snapshot {
-        std::string name;
-        Size taken = 0;  // nanoseconds since 1970
-        Size at = 0;     // the batch that says all of it
-    };
+    // What a snapshot has stays on the medium, and is not written over, until it is removed. Both
+    // are done by the next writing (`ask', `settled').
     static constexpr Size kLongestName = 255;
-    // Both are asked for, and done by the next writing (`ask', `settled'). Refused at once: a name
-    // that is no name, one that is there, and the removal of one that is not.
-    int take_snapshot(std::string_view name);
-    int remove_snapshot(std::string_view name);
-    std::span<const Snapshot> snapshots() const {
+    int take_snapshot(std::string_view name) override;
+    int remove_snapshot(std::string_view name) override;
+    std::span<const Snapshot> snapshots() const override {
         return snapshots_;
     }
     // Of what is taken, what nothing but snapshots has.

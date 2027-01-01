@@ -6,7 +6,6 @@ import :port;
 import :memory;
 import :object;
 import :process;
-import :store;
 import :stream;
 import :types;
 import :volume;
@@ -32,9 +31,9 @@ int prepare(Guard& guard, File& file, auto&& place, Size size, bool writes) {
     for (int tried = 0; tried < kTries; ++tried) {
         bool waited = false;
         if (writes)
-            if (const int error = store().make_room(guard, size, waited))
+            if (const int error = keeping().make_room(guard, size, waited))
                 return error;
-        if (const int error = store().fetch(guard, file, place(), size, writes, waited))
+        if (const int error = keeping().fetch(guard, file, place(), size, writes, waited))
             return error;
         if (!waited)
             break;
@@ -115,7 +114,7 @@ Word OpenFile::write(Guard& guard, Size from, Size size, Size) {
 }
 
 int OpenFile::flush(Guard& guard) {
-    return store().settle(guard);
+    return keeping().settle(guard);
 }
 
 int OpenFile::append(std::string_view bytes) {
@@ -550,7 +549,7 @@ Volume::Found find(Guard& guard, Name given) {
 int flush_directory(Guard& guard, Word directory) {
     if (!guard.process().handles.find(Handle::directory, directory))
         return kInvalid;
-    return store().settle(guard);
+    return keeping().settle(guard);
 }
 
 int seek(Guard& guard, Word file, Word offset, int whence, Word result) {
@@ -843,9 +842,9 @@ int unlock(Guard& guard, Word file, Size start, Size size) {
 int capacity(Guard& guard, Word directory, Word total, Word available) {
     if (!guard.process().handles.find(Handle::directory, directory))
         return kInvalid;
-    const bool is_kept = store().is_there();
-    const Size all = is_kept ? store().most() : volume().limit();
-    const Size used = is_kept ? store().taken() : volume().used();
+    const bool is_kept = keeping().is_there();
+    const Size all = is_kept ? keeping().most() : volume().limit();
+    const Size used = is_kept ? keeping().taken() : volume().used();
     if (total && !guest::give(total, all))
         return kInvalid;
     if (available && !guest::give(available, all - std::min(used, all)))
@@ -1121,7 +1120,7 @@ int map(Guard& guard, Word handle, Size offset, Size length, Size how, Word out)
     constexpr Size kSome = Size{16} << 20;
     bool waited = false;
     if (const int error =
-            store().fetch(guard, *file, offset, std::min(length, kSome), false, waited))
+            keeping().fetch(guard, *file, offset, std::min(length, kSome), false, waited))
         return error;
     const Size size = file->contents.size();
     if (offset > size || length > size - offset)

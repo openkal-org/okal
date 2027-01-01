@@ -10,7 +10,6 @@ import :control;
 import :process;
 import :programs;
 import :secrets;
-import :store;
 import :stream;
 import :types;
 import :volume;
@@ -112,7 +111,7 @@ int add_to_file(unsigned number, Bytes bytes) {
     while (!left.empty()) {
         const auto piece = left.first(std::min<std::size_t>(left.size(), kPiece));
         bool waited = false;
-        int error = store().make_room(lock, piece.size(), waited);
+        int error = keeping().make_room(lock, piece.size(), waited);
         if (!error)
             error = file->contents.write(file->contents.size(), piece);
         if (error)
@@ -200,15 +199,15 @@ Word file_size(Bytes path) {
 
 int take_snapshot(Bytes name) {
     const Outside lock;
-    return store().take_snapshot(name.text());
+    return keeping().take_snapshot(name.text());
 }
 int remove_snapshot(Bytes name) {
     const Outside lock;
-    return store().remove_snapshot(name.text());
+    return keeping().remove_snapshot(name.text());
 }
 std::size_t snapshot(unsigned number, char* to, std::size_t room, Size& taken) {
     const Outside lock;
-    const std::span<const Store::Snapshot> all = store().snapshots();
+    const std::span<const Keeping::Snapshot> all = keeping().snapshots();
     if (number >= all.size())
         return 0;
     taken = all[number].taken;
@@ -220,7 +219,7 @@ namespace {
 
 Word read_from(Outside& lock, File& file, Size offset, void* to, std::size_t size) {
     bool waited = false;
-    if (const int error = store().fetch(lock, file, offset, size, false, waited))
+    if (const int error = keeping().fetch(lock, file, offset, size, false, waited))
         return -error;
     if (offset >= file.contents.size())
         return 0;

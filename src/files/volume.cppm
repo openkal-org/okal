@@ -248,6 +248,78 @@ private:
 
 Volume& volume();
 
+// Who has the lock and can let it go to wait: a task in its program, or the keeper's worker.
+struct Holding {
+    Holding(Guard& of) : guard(&of) {}
+    Holding(Outside& of) : keeper(&of) {}
+    Guard* guard = nullptr;
+    Outside* keeper = nullptr;
+};
+
+// What a volume is kept in, as far as the volume and the files know of it. This one keeps nothing;
+// a kernel that has no medium has nothing else. All of it is asked with the lock held.
+class Keeping {
+public:
+    virtual bool is_there() const {
+        return false;
+    }
+    // A node changed; a name of a directory did.
+    virtual void touch(Node&) {}
+    virtual void name(Directory&, std::string_view) {}
+    // Of so many bytes that are kept at a place for a file, those behind the first `size' are its
+    // no longer.
+    virtual void release(const Node&, std::uint32_t, Size, Size = 0) {}
+    // Reads while the caller holds the lock, for those that cannot let it go.
+    virtual bool load(std::uint32_t, std::span<std::byte>) {
+        return false;
+    }
+    // The parts of a range that are to be read are in memory after this, or those of which a write
+    // leaves something; what could not be had is read when it is used, with the lock held. `waited'
+    // is set where the lock was let go in between: what was known before may be otherwise.
+    virtual int fetch(Holding, File&, Size, Size, bool, bool&) {
+        return kOk;
+    }
+    // Memory for so many bytes that are to be written.
+    virtual int make_room(Holding, Size, bool&) {
+        return kOk;
+    }
+    // Everything that was done before is written.
+    virtual int settle(Holding) {
+        return kOk;
+    }
+    // How much there may be, and how much there is.
+    virtual Size most() const {
+        return 0;
+    }
+    virtual Size taken() const {
+        return 0;
+    }
+
+    // The volume as it was, by names.
+    struct Snapshot {
+        std::string name;
+        Size taken = 0;  // nanoseconds since 1970
+        Size at = 0;     // the batch that says all of it
+    };
+    // Both are asked for, and done by the next writing. Refused at once: a name that is no name,
+    // one that is there, and the removal of one that is not.
+    virtual int take_snapshot(std::string_view) {
+        return kNotSupported;
+    }
+    virtual int remove_snapshot(std::string_view) {
+        return kNotFound;
+    }
+    virtual std::span<const Snapshot> snapshots() const {
+        return {};
+    }
+protected:
+    ~Keeping() = default;
+};
+
+Keeping& keeping();
+// From now on, by this; by nothing where it is null.
+void keep_by(Keeping* by);
+
 // Nodes are numbered from here on.
 void identities_from(Size next);
 
