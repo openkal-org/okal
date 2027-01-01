@@ -12,8 +12,14 @@ mkdir -p "$work"
 packages=${XLINGS_HOME:-$HOME/.xlings}/data/xpkgs
 version_of() { sed -n "s/^$1 = \"\(.*\)\"\$/\1/p" xlings.toml; }
 luban=$packages/xim-x-luban/$(version_of luban)/bin
-# The one of the compiler that mcpp has installed by then.
-objcopy() { "$(ls "${MCPP_HOME:-$HOME/.mcpp}"/registry/data/xpkgs/xim-x-llvm/*/bin/llvm-objcopy | tail -1)" "$@"; }
+# The one of the compiler that mcpp has installed by then, for itself or for everybody.
+objcopy() {
+  local found
+  found=$(find "$packages/xim-x-llvm" "${MCPP_HOME:-$HOME/.mcpp}/registry/data/xpkgs/xim-x-llvm" -maxdepth 3 \
+    -name llvm-objcopy 2> /dev/null | tail -1)
+  [ -n "$found" ] || { echo "there is no llvm-objcopy"; return 1; }
+  "$found" "$@"
+}
 
 # Builds a package for a target: the file of its program.
 built() {  # DIRECTORY TARGET PROGRAM ARGUMENTS...
