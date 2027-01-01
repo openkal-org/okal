@@ -22,7 +22,7 @@ kind = "lib"
 alone = { sources = ["src/alone/*"], description = "openkal for one program on a processor with nothing below it" }
 
 [feature-deps.alone]
-openarch = { git = "https://github.com/openlifa/openarch", rev = "efbfadbd2ae308baa9b742942675fd209fdf31a6" }
+openarch = { git = "https://github.com/openlifa/openarch", rev = "f4038878b8cf3085a868ce9073c5c95953ff9a1c" }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

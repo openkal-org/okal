@@ -17,7 +17,7 @@ sources = ["src/*", "src/files/*", "src/memory/*", "src/names/*", "src/process/*
 [target.'cfg(os = "okal")'.build]
 sources = ["src/library/subset.cppm"]
 [target.'cfg(os = "okal")'.dependencies]
-mcpplibs.std-freestanding = { git = "https://github.com/mcpplibs/std-freestanding", rev = "d9a1063d25aaa2c8e190e8ce9b0b938303dc0e0a", features = ["nolibc", "bodies"] }
+mcpplibs.std-freestanding = { git = "https://github.com/mcpplibs/std-freestanding", rev = "bd49a10782e70ac735cce299bf6caad95fbd7dac", features = ["nolibc", "bodies"] }
 [target.'cfg(not(os = "okal"))'.build]
 sources = ["src/library/whole.cppm"]
 

@@ -15,7 +15,7 @@ provides-interfaces = ["openkal.abort", "openkal.env", "openkal.memory", "openka
 openkal = "^0.27.0"
 mcpplibs.okal-tasks = { path = "../tasks" }
 # What the processor does, by the same names for each of them.
-openarch = { git = "https://github.com/openlifa/openarch", rev = "efbfadbd2ae308baa9b742942675fd209fdf31a6", default-features = false, features = ["backend-x86-64"] }
+openarch = { git = "https://github.com/openlifa/openarch", rev = "f4038878b8cf3085a868ce9073c5c95953ff9a1c", default-features = false, features = ["backend-x86-64"] }
 
 [build]
 sources = ["src/**/*.cppm", "src/**/*.cpp"]
