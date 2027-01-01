@@ -198,6 +198,24 @@ Word file_size(Bytes path) {
     return static_cast<Word>(at.node.as<File>()->contents.size());
 }
 
+int take_snapshot(Bytes name) {
+    const Outside lock;
+    return store().take_snapshot(name.text());
+}
+int remove_snapshot(Bytes name) {
+    const Outside lock;
+    return store().remove_snapshot(name.text());
+}
+std::size_t snapshot(unsigned number, char* to, std::size_t room, Size& taken) {
+    const Outside lock;
+    const std::span<const Store::Snapshot> all = store().snapshots();
+    if (number >= all.size())
+        return 0;
+    taken = all[number].taken;
+    std::ranges::copy(std::string_view(all[number].name).substr(0, room), to);
+    return all[number].name.size();
+}
+
 namespace {
 
 Word read_from(Outside& lock, File& file, Size offset, void* to, std::size_t size) {

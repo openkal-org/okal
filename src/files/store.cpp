@@ -19,6 +19,7 @@ constexpr Size kDelay = 1'000'000'000;
 constexpr Size kGrowth = Size{4} << 20;
 constexpr Size kReserve = Size{8} << 20;  // room the log finds when files have taken all the rest
 constexpr std::uint32_t kForm = 1;
+constexpr std::uint32_t kFormOfSnapshots = 2;  // one that has any
 constexpr std::array<char, 8> kMagic{'o', 'k', 'w', 'e', 'b', 'v', 'o', 'l'};
 constexpr std::uint32_t kBatch = 0x62776b6f;
 constexpr Size kBatches = 2;  // that one writing has at most
@@ -43,7 +44,7 @@ struct Head {
 };
 static_assert(sizeof(Head) == 24);
 
-enum class Entry : std::uint8_t { node = 1, part, name, unname, gone, onward };
+enum class Entry : std::uint8_t { node = 1, part, name, unname, gone, onward, snapshot, removed };
 
 constexpr Size rounded(Size size, Size to) {
     return (size + to - 1) / to * to;
@@ -185,6 +186,64 @@ void write_name(Writer& batch, const Directory& directory, std::string_view call
     batch.text(called);
 }
 
+void write_snapshot(Writer& batch, const Store::Snapshot& snapshot) {
+    batch.entry(Entry::snapshot);
+    batch.number(snapshot.taken);
+    batch.number(snapshot.at);
+    batch.text(snapshot.name);
+}
+
+// At most, for so many of them.
+Size size_in_log(std::span<const Store::Snapshot> snapshots, std::span<const std::string> names) {
+    constexpr Size kNumbers = 32;
+    Size size = sizeof(Head);
+    for (const Store::Snapshot& snapshot : snapshots)
+        size += snapshot.name.size() + kNumbers;
+    for (const std::string& name : names)
+        size += name.size() + kNumbers;
+    return snapshots.empty() && names.empty() ? 0 : rounded(size, kSector);
+}
+
+// Where the parts of files lie, by a batch that says a whole volume.
+bool parts_of(std::string_view entries, Ranges& parts) {
+    Reader reader(entries);
+    while (!reader.is_done()) {
+        switch (static_cast<Entry>(reader.number())) {
+            case Entry::node:
+                {
+                    reader.number();
+                    const Size sort = reader.number();
+                    for (int field = 0; field < 3; ++field)
+                        reader.number();
+                    if (sort == kind::file)
+                        reader.number();
+                    else if (sort == kind::link)
+                        reader.text();
+                    break;
+                }
+            case Entry::part:
+                {
+                    reader.number();
+                    reader.number();
+                    const Size place = reader.number();
+                    const Size size = reader.number();
+                    if (size > Contents::kPart || place > std::numeric_limits<std::uint32_t>::max())
+                        return false;
+                    parts.add(place * Store::kUnit, rounded(size, Store::kUnit));
+                    break;
+                }
+            case Entry::name:
+                reader.number();
+                reader.number();
+                reader.text();
+                break;
+            default:
+                return false;
+        }
+    }
+    return !reader.failed();
+}
+
 Contents* contents_of(Node& node) {
     return node.kind == kind::file ? &static_cast<File&>(node).contents : nullptr;
 }
@@ -227,7 +286,43 @@ void Store::release(const Node& of, std::uint32_t place, Size had, Size size) {
     if (of.is_recorded)
         freed_.push_back({place * kUnit + from, to - from});
     else
-        space_.give_back(place * kUnit + from, to - from);
+        give_back({place * kUnit + from, to - from});
+}
+
+// What a snapshot has is not free, though the volume has it no longer.
+void Store::give_back(Range range) {
+    for (Size at = range.begin; at < range.end();) {
+        const Range held = held_.part(at, range.end());
+        const Size end = held ? held.begin : range.end();
+        if (at < end)
+            space_.give_back(at, end - at);
+        if (held)
+            apart_.add(held.begin, held.size);
+        at = held ? held.end() : end;
+    }
+}
+
+const Store::Snapshot* Store::snapshot(std::string_view name) const {
+    const auto found = std::ranges::find(snapshots_, name, &Snapshot::name);
+    return found != snapshots_.end() ? &*found : nullptr;
+}
+
+int Store::take_snapshot(std::string_view name) {
+    if (!medium_)
+        return kNotSupported;
+    if (name.empty() || name.size() > kLongestName)
+        return kInvalid;
+    if (snapshot(name) || std::ranges::contains(taking_, name))
+        return kExists;
+    taking_.emplace_back(name);
+    return kOk;
+}
+
+int Store::remove_snapshot(std::string_view name) {
+    if (!snapshot(name) || std::ranges::contains(removing_, name))
+        return kNotFound;
+    removing_.emplace_back(name);
+    return kOk;
 }
 
 bool Store::load(std::uint32_t place, std::span<std::byte> to) {
@@ -505,24 +600,41 @@ int Store::commit() {
     std::vector<Saved> saved;
     std::vector<Range> freed;
     std::vector<std::pair<Size, std::string>> log;
+    std::vector<Snapshot> snapshots;  // as they are after this
+    std::vector<std::string> removing;
+    Ranges taken;  // what those have that are taken now
     bool whole = false;
+    bool removes_only = false;
     Size answers = 0;
     {
         const Outside lock(kStore, urgent);
         answers = asked_;
+        std::vector<std::string> taking = std::exchange(taking_, {});
+        removing = std::exchange(removing_, {});
         if (lost_)
             return settled_with(kIo, answers);
-        if (touched_.empty() && names_.empty())
+        if (touched_.empty() && names_.empty() && taking.empty() && removing.empty())
             return settled_with(kOk, answers);
-        whole = is_first_ || since_ > std::max(least_log_, 2 * whole_);
+        whole = is_first_ || !taking.empty() || since_ > std::max(least_log_, 2 * whole_);
         std::vector<Ref<Node>> nodes = whole ? all_nodes() : touched_;
         std::erase_if(nodes, [](const Ref<Node>& node) { return node->names == 0; });
 
         // Nothing is changed for good before all of it has a place.
         if (const int error = place_parts(nodes, saved)) {
             undo(saved);
-            return settled_with(error, answers);
+            if (removing.empty() || is_first_)
+                return settled_with(error, answers);
+            // What is removed makes room for the rest, which is written after it.
+            removes_only = true;
+            whole = false;
+            nodes.clear();
+            taking_.insert(taking_.begin(), taking.begin(), taking.end());
+            taking.clear();
         }
+        snapshots = snapshots_;
+        std::erase_if(snapshots, [&](const Snapshot& snapshot) {
+            return std::ranges::contains(removing, snapshot.name);
+        });
         Writer batch;
         for (const Ref<Node>& node : nodes) {
             write_node(batch, *node);
@@ -545,36 +657,46 @@ int Store::commit() {
                     for (const auto& [called, child] : static_cast<Directory&>(*node).all())
                         write_name(batch, static_cast<Directory&>(*node), called, child.get());
         } else {
-            for (const auto& [directory, entry] : names_)
-                if (directory->names)
-                    for (const std::string& called : entry.second)
-                        write_name(batch, *directory, called, directory->find(called));
-            for (const Ref<Node>& node : touched_)
-                if (!node->names && node->is_recorded) {
-                    batch.entry(Entry::gone);
-                    batch.number(node->identity);
-                }
+            if (!removes_only) {
+                for (const auto& [directory, entry] : names_)
+                    if (directory->names)
+                        for (const std::string& called : entry.second)
+                            write_name(batch, *directory, called, directory->find(called));
+                for (const Ref<Node>& node : touched_)
+                    if (!node->names && node->is_recorded) {
+                        batch.entry(Entry::gone);
+                        batch.number(node->identity);
+                    }
+            }
+            for (const std::string& name : removing) {
+                batch.entry(Entry::removed);
+                batch.text(name);
+            }
         }
 
         // Its place in the log: behind the last one, or in a segment of its own, which the last one
-        // or a superblock leads to.
+        // or a superblock leads to. Behind a whole volume is said which snapshots there are.
         const Size size = size_in_log(batch);
+        const Size notes = whole ? size_in_log(snapshots, taking) : 0;
         Range segment = segments_.empty() ? Range{} : segments_.back();
-        const bool begins = whole || log_at_ + size + kSector > segment.at + segment.size;
+        const bool begins = whole || log_at_ + size + kSector > segment.end();
         if (begins) {
-            segment.size = rounded(std::max(least_log_ / 4, size + kSector), kUnit);
-            segment.at = space_.take(segment.size, kUnit);
+            segment.size = rounded(std::max(least_log_ / 4, size + notes + kSector), kUnit);
+            segment.begin = space_.take(segment.size, kUnit);
         }
-        const int error = segment.at ? grow() : kNoSpace;
+        const int error = segment.begin ? grow() : kNoSpace;
         if (error) {
-            if (begins && segment.at)
-                space_.give_back(segment.at, segment.size);
+            if (begins && segment.begin)
+                space_.give_back(segment.begin, segment.size);
             undo(saved);
             return settled_with(error, answers);
         }
 
         // From here on it is written.
-        freed = std::exchange(freed_, {});
+        // What was replaced is still what the log speaks of, where the replacing is not written
+        // yet.
+        if (!removes_only)
+            freed = std::exchange(freed_, {});
         if (whole) {
             for (const Range& old : segments_)
                 freed.push_back(old);
@@ -585,18 +707,36 @@ int Store::commit() {
         } else if (begins) {
             Writer onward;
             onward.entry(Entry::onward);
-            onward.number(segment.at);
+            onward.number(segment.begin);
             onward.number(segment.size);
             log.emplace_back(log_at_, sealed(onward.bytes, sequence_++));
         }
         if (begins) {
             segments_.push_back(segment);
-            log_at_ = segment.at;
+            log_at_ = segment.begin;
         }
         log.emplace_back(log_at_, sealed(batch.bytes, sequence_++));
         log_at_ += size;
         if (!whole)
             since_ += size;
+        if (!taking.empty()) {
+            for (const std::string& name : taking)
+                snapshots.push_back({name, port::wall(), segment.begin});
+            taken.add(segment.begin, rounded(size, kUnit));
+            for (const Ref<Node>& node : nodes)
+                if (Contents* const contents = contents_of(*node))
+                    for (const Contents::Part& part : contents->parts())
+                        if (part.size)
+                            taken.add(part.place * kUnit, rounded(part.size, kUnit));
+        }
+        if (notes) {
+            Writer all;
+            for (const Snapshot& snapshot : snapshots)
+                write_snapshot(all, snapshot);
+            log.emplace_back(log_at_, sealed(all.bytes, sequence_++));
+            log_at_ += size_in_log(all);
+            since_ += size_in_log(all);
+        }
         for (const Ref<Node>& node : nodes) {
             node->is_recorded = true;
             if (Contents* const contents = contents_of(*node)) {
@@ -605,13 +745,15 @@ int Store::commit() {
                 contents->noted().clear();
             }
         }
-        for (const Ref<Node>& node : touched_) {
-            node->is_touched = false;
-            node->is_recorded &= node->names != 0;
+        if (!removes_only) {
+            for (const Ref<Node>& node : touched_) {
+                node->is_touched = false;
+                node->is_recorded &= node->names != 0;
+            }
+            due_ = kForever;
+            names_.clear();
+            touched_.clear();
         }
-        due_ = kForever;
-        names_.clear();
-        touched_.clear();
     }
 
     // The parts first: when the log speaks of them they are there.
@@ -632,49 +774,68 @@ int Store::commit() {
     if (whole && written) {
         const Range& segment = segments_.back();
         Super super{.magic = kMagic,
-                    .form = kForm,
+                    .form = snapshots.empty() ? kForm : kFormOfSnapshots,
                     .generation = ++generation_,
-                    .at = segment.at,
+                    .at = segment.begin,
                     .size = segment.size,
-                    .sequence = sequence_ - 1};
+                    .sequence = sequence_ - log.size()};
         super.sum = sum_of(bytes_of(super));
         written = medium_->write(generation_ % 2 * kUnit, std::as_bytes(std::span(&super, 1))) &&
                   medium_->flush();
     }
+    // What those have that are left. Where that cannot be read, nothing of it is given back.
+    Ranges held;
+    bool is_known = written && !removing.empty();
+    for (const Snapshot& snapshot : snapshots)
+        is_known = is_known && hold(*medium_, snapshot.at, held);
 
-    const Outside lock(kStore, urgent);
-    if (!written) {
-        // What was to be written stays in memory, and nothing is written any more: what the medium
-        // has is the volume as it was before.
-        lost_ = true;
-        stranded_ = std::move(saved);
-        return settled_with(kIo, answers);
+    {
+        const Outside lock(kStore, urgent);
+        if (!written) {
+            // What was to be written stays in memory, and nothing is written any more: what the
+            // medium has is the volume as it was before.
+            lost_ = true;
+            stranded_ = std::move(saved);
+            return settled_with(kIo, answers);
+        }
+        snapshots_ = std::move(snapshots);
+        taken.each([&](Range range) { held_.add(range.begin, range.size); });
+        if (is_known) {
+            Ranges left = apart_;
+            left.remove(held);
+            left.each([&](Range range) { space_.give_back(range.begin, range.size); });
+            apart_.remove(left);
+            held_ = std::move(held);
+        }
+        for (const Range& range : freed)
+            give_back(range);
+        for (Saved& one : saved) {
+            std::vector<Contents::Part>& parts = one.file->contents.parts();
+            const bool is_same = one.index < parts.size() && parts[one.index].block == one.block &&
+                                 parts[one.index].place * kUnit == one.at;
+            one.block = {};
+            if (is_same)
+                volume().keep(*parts[one.index].block, one.file->contents, one.index);
+        }
+        saved.clear();
+        // Room at the end that nothing is in any more goes back.
+        constexpr Size kMuch = Size{64} << 20;
+        if (const Size end = rounded(space_.end(), kGrowth); whole && end + kMuch < size_)
+            if (medium_->resize(end))
+                size_ = end;
+        if (!removes_only) {
+            const Size due = due_;
+            settled_with(kOk, answers);
+            due_ = due;
+            return kOk;
+        }
     }
-    for (const Range& range : freed)
-        space_.give_back(range.at, range.size);
-    for (Saved& one : saved) {
-        std::vector<Contents::Part>& parts = one.file->contents.parts();
-        const bool is_same = one.index < parts.size() && parts[one.index].block == one.block &&
-                             parts[one.index].place * kUnit == one.at;
-        one.block = {};
-        if (is_same)
-            volume().keep(*parts[one.index].block, one.file->contents, one.index);
-    }
-    saved.clear();
-    // Room at the end that nothing is in any more goes back.
-    constexpr Size kMuch = Size{64} << 20;
-    if (const Size end = rounded(space_.end(), kGrowth); whole && end + kMuch < size_)
-        if (medium_->resize(end))
-            size_ = end;
-    const Size due = due_;
-    settled_with(kOk, answers);
-    due_ = due;
-    return kOk;
+    return commit();
 }
 
 // --- reading what there is -----------------------------------------------------------------------
 
-int Store::open(port::Medium& medium, Size most, bool runs) {
+int Store::open(port::Medium& medium, Size most, bool runs, std::string_view from) {
     size_ = medium.size();
     most_ = std::max(most, size_);
     space_.begin(kSupers, most_);
@@ -688,6 +849,9 @@ int Store::open(port::Medium& medium, Size most, bool runs) {
     refused_ = kOk;
     lost_ = finishing_ = false;
     due_ = kForever;
+    snapshots_.clear();
+    held_.clear();
+    apart_.clear();
 
     std::array<Super, 2> supers{};
     // The first superblock is written to the second place: where the first is empty and the second
@@ -709,12 +873,14 @@ int Store::open(port::Medium& medium, Size most, bool runs) {
     }
     const Super& super = std::ranges::max(supers, {}, &Super::generation);
     if (!super.generation && !is_begun) {
+        if (!from.empty())
+            return kNotFound;
         medium_ = &medium;
         is_running_ = runs;
         touch(volume().root());
         return kOk;
     }
-    int error = super.generation ? super.form == kForm ? kOk : kNotSupported : kInvalid;
+    int error = super.generation ? super.form <= kFormOfSnapshots ? kOk : kNotSupported : kInvalid;
     if (!error) {
         generation_ = super.generation;
         sequence_ = super.sequence;
@@ -723,9 +889,15 @@ int Store::open(port::Medium& medium, Size most, bool runs) {
         // Nothing that is read is a change.
         medium_ = nullptr;
         error = read_log(medium);
+        if (!error)
+            error = hold_snapshots(medium);
+        if (!error && !from.empty())
+            error = go_back(medium, from);
     }
     medium_ = error ? nullptr : &medium;
     is_running_ = runs && !error;
+    if (!error && !from.empty())
+        touch(volume().root());
     return error;
 }
 
@@ -737,6 +909,146 @@ void Store::close() {
     freed_.clear();
     wanted_.clear();
     stranded_.clear();
+    taking_.clear();
+    removing_.clear();
+}
+
+// The batch at a place, which takes no more than `room' there. `kNotFound' where there is none.
+int Store::read_batch(port::Medium& medium, Size at, Size room, std::string& entries,
+                      Size& sequence) const {
+    Head head;
+    // The medium may be shorter than it was made, where that did not last.
+    room = std::min(room, size_ - std::min(size_, at));
+    if (room < sizeof head)
+        return kNotFound;
+    if (!medium.read(at, std::as_writable_bytes(std::span(&head, 1))))
+        return kIo;
+    if (head.magic != kBatch || head.size > room - sizeof head)
+        return kNotFound;
+    entries.resize(head.size);
+    if (!medium.read(at + sizeof head, std::as_writable_bytes(std::span(entries))))
+        return kIo;
+    const std::uint32_t sum = std::exchange(head.sum, 0);
+    sequence = head.sequence;
+    return sum == sum_of(entries, sum_of(bytes_of(head))) ? kOk : kNotFound;
+}
+
+// --- the volume as it was ------------------------------------------------------------------------
+
+// Adds what the snapshot has whose batch lies there.
+bool Store::hold(port::Medium& medium, Size at, Ranges& held) const {
+    std::string entries;
+    Size sequence = 0;
+    if (read_batch(medium, at, size_, entries, sequence) != kOk || !parts_of(entries, held))
+        return false;
+    held.add(at, rounded(sizeof(Head) + entries.size(), kUnit));
+    return true;
+}
+
+// What they have is not given out, once it is known what the volume has.
+int Store::hold_snapshots(port::Medium& medium) {
+    for (const Snapshot& snapshot : snapshots_)
+        if (!hold(medium, snapshot.at, held_))
+            return kInvalid;
+    if (const Range first = held_.part(0, kForever); first && first.begin < kSupers)
+        return kInvalid;
+    if (held_.last().end() > space_.limit())
+        return kNoSpace;
+    held_.each([&](Range range) {
+        space_.take_rest(range).each([&](Range rest) { apart_.add(rest.begin, rest.size); });
+    });
+    return kOk;
+}
+
+int Store::go_back(port::Medium& medium, std::string_view name) {
+    const Snapshot* const to = snapshot(name);
+    if (!to)
+        return kNotFound;
+    // What the volume has now is free after the first writing, and not before: until then that
+    // volume is the one that is read again.
+    Ranges had;
+    Size identity = 0;
+    const auto each_part = [this](const auto& with) {
+        for (const Ref<Node>& node : all_nodes())
+            if (Contents* const contents = contents_of(*node))
+                for (const Contents::Part& part : contents->parts())
+                    if (part.place)
+                        with(Range{part.place * kUnit, rounded(part.size, kUnit)});
+    };
+    each_part([&](Range range) { had.add(range.begin, range.size); });
+    for (const Range& segment : segments_)
+        had.add(segment.begin, segment.size);
+    for (const Ref<Node>& node : all_nodes())
+        identity = std::max(identity, node->identity);
+
+    std::string entries;
+    Size sequence = 0;
+    if (read_batch(medium, to->at, size_, entries, sequence) != kOk)
+        return kInvalid;
+    volume().clear();
+    std::map<Size, Ref<Node>> nodes;
+    nodes.emplace(volume().root().identity, Ref<Node>(&volume().root()));
+    if (!apply(entries, nodes))
+        return kInvalid;
+    identities_from(std::max(identity, nodes.rbegin()->first) + 1);
+    nodes.clear();
+    for (const Ref<Node>& node : all_nodes())
+        node->is_recorded = true;
+    apart_ = held_;
+    each_part([&](Range range) {
+        apart_.remove(range.begin, range.size);
+        had.remove(range.begin, range.size);
+    });
+    had.each([&](Range range) { freed_.push_back(range); });
+    segments_.clear();
+    since_ = 0;
+    whole_ = sizeof(Head) + entries.size();
+    return kOk;
+}
+
+int Store::copy_snapshot(std::string_view name, port::Medium& to) {
+    if (to.size())
+        return kExists;
+    Size at = 0;
+    {
+        const Outside lock(kStore, [this] { serve_urgent(); });
+        const Snapshot* const from = snapshot(name);
+        if (!from)
+            return kNotFound;
+        at = from->at;
+    }
+    std::string entries;
+    Size sequence = 0;
+    Ranges parts;
+    if (read_batch(*medium_, at, size_, entries, sequence) != kOk || !parts_of(entries, parts))
+        return kIo;
+    // Each byte lies where it did, for the batch says where; behind the batch there is no other.
+    std::string log = sealed(entries, sequence);
+    log.resize(static_cast<std::size_t>(rounded(log.size() + kSector, kUnit)));
+    if (!to.resize(std::max(parts.last().end(), at + log.size())))
+        return kNoSpace;
+    std::vector<std::byte> some(std::size_t{1} << 20);
+    bool copied = true;
+    parts.each([&](Range range) {
+        for (Size done = 0; copied && done < range.size; done += some.size()) {
+            const std::span piece =
+                std::span(some).first(std::min<std::size_t>(some.size(), range.size - done));
+            copied =
+                medium_->read(range.begin + done, piece) && to.write(range.begin + done, piece);
+            serve();
+        }
+    });
+    Super super{.magic = kMagic,
+                .form = kForm,
+                .generation = 1,
+                .at = at,
+                .size = log.size(),
+                .sequence = sequence};
+    super.sum = sum_of(bytes_of(super));
+    return copied && to.write(at, std::as_bytes(std::span(log))) && to.flush() &&
+                   to.write(kUnit, std::as_bytes(std::span(&super, 1))) && to.flush()
+               ? kOk
+               : kIo;
 }
 
 int Store::read_log(port::Medium& medium) {
@@ -744,25 +1056,14 @@ int Store::read_log(port::Medium& medium) {
     nodes.emplace(volume().root().identity, Ref<Node>(&volume().root()));
     std::string bytes;
     for (bool is_first = true;; is_first = false) {
-        const Range segment = segments_.back();
-        Head head;
-        const Size left = segment.at + segment.size - log_at_;
-        // The medium may be shorter than it was made, where that did not last.
-        const Size there = size_ - std::min(size_, log_at_);
-        if (left < sizeof head || there < sizeof head)
-            break;
-        if (!medium.read(log_at_, std::as_writable_bytes(std::span(&head, 1))))
+        Size sequence = 0;
+        const int error =
+            read_batch(medium, log_at_, segments_.back().end() - log_at_, bytes, sequence);
+        if (error == kIo)
             return kIo;
-        if (head.magic != kBatch || head.sequence != sequence_ ||
-            head.size > std::min(left, there) - sizeof head)
+        if (error || sequence != sequence_)
             break;
-        bytes.resize(head.size);
-        if (!medium.read(log_at_ + sizeof head, std::as_writable_bytes(std::span(bytes))))
-            return kIo;
-        const std::uint32_t sum = std::exchange(head.sum, 0);
-        if (sum != sum_of(bytes, sum_of(bytes_of(head))))
-            break;
-        const Size size = rounded(sizeof head + bytes.size(), kSector);
+        const Size size = rounded(sizeof(Head) + bytes.size(), kSector);
         log_at_ += size;
         ++sequence_;
         (is_first ? whole_ : since_) += size;
@@ -785,7 +1086,7 @@ int Store::read_log(port::Medium& medium) {
                     return kInvalid;
     }
     for (const Range& segment : segments_)
-        if (!space_.take_at(segment.at, segment.size))
+        if (!space_.take_at(segment.begin, segment.size))
             return kInvalid;
     return kOk;
 }
@@ -879,6 +1180,22 @@ bool Store::apply(std::string_view entries, std::map<Size, Ref<Node>>& nodes) {
                     const Size size = reader.number();
                     segments_.push_back({at, size});
                     log_at_ = at;
+                    break;
+                }
+            case Entry::snapshot:
+                {
+                    Snapshot snapshot;
+                    snapshot.taken = reader.number();
+                    snapshot.at = reader.number();
+                    snapshot.name = reader.text();
+                    snapshots_.push_back(std::move(snapshot));
+                    break;
+                }
+            case Entry::removed:
+                {
+                    const std::string_view name = reader.text();
+                    std::erase_if(snapshots_,
+                                  [&](const Snapshot& one) { return one.name == name; });
                     break;
                 }
             default:

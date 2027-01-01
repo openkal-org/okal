@@ -32,7 +32,9 @@ public:
     // Reads what the medium has into the volume, which has nothing yet; or begins a new one where
     // the medium is empty. `kInvalid' where it has something else, `kNotSupported' where it is of a
     // later form. At most so many bytes are kept. `runs' says that a worker is going to `run'.
-    int open(port::Medium& medium, Size most, bool runs);
+    // With the name of a snapshot the volume is as it was then; what there is beside the snapshots
+    // is gone with the first writing, and until that nothing is.
+    int open(port::Medium& medium, Size most, bool runs, std::string_view from = {});
     void close();
     // A log no longer than this is not begun anew.
     void least_log(Size size) {
@@ -86,11 +88,31 @@ public:
     Size taken() const {
         return space_.taken();
     }
-private:
-    struct Range {
-        Size at = 0;
-        Size size = 0;
+
+    // --- the volume as it was, by names
+    // -----------------------------------------------------------
+    // What a snapshot has stays on the medium, and is not written over, until it is removed.
+    struct Snapshot {
+        std::string name;
+        Size taken = 0;  // nanoseconds since 1970
+        Size at = 0;     // the batch that says all of it
     };
+    static constexpr Size kLongestName = 255;
+    // Both are asked for, and done by the next writing (`ask', `settled'). Refused at once: a name
+    // that is no name, one that is there, and the removal of one that is not.
+    int take_snapshot(std::string_view name);
+    int remove_snapshot(std::string_view name);
+    std::span<const Snapshot> snapshots() const {
+        return snapshots_;
+    }
+    // Of what is taken, what nothing but snapshots has.
+    Size taken_by_snapshots() const {
+        return apart_.size();
+    }
+    // Writes one to a medium that has nothing yet, as a volume of its own. By whoever runs the
+    // store, without the lock: what a snapshot has does not change.
+    int copy_snapshot(std::string_view name, port::Medium& to);
+private:
     struct Wanted {
         Ref<File> file;
         Size index;
@@ -119,6 +141,13 @@ private:
     int grow();
     int settled_with(int error, Size answers);
     std::vector<Ref<Node>> all_nodes() const;
+    void give_back(Range range);
+    const Snapshot* snapshot(std::string_view name) const;
+    bool hold(port::Medium& medium, Size at, Ranges& held) const;
+    int hold_snapshots(port::Medium& medium);
+    int go_back(port::Medium& medium, std::string_view name);
+    int read_batch(port::Medium& medium, Size at, Size room, std::string& entries,
+                   Size& sequence) const;
     int read_log(port::Medium& medium);
     bool apply(std::string_view records, std::map<Size, Ref<Node>>& nodes);
 
@@ -137,6 +166,12 @@ private:
     Size generation_ = 0;
     Size since_ = 0;
     Size whole_ = 0;
+
+    std::vector<Snapshot> snapshots_;
+    std::vector<std::string> taking_;
+    std::vector<std::string> removing_;
+    Ranges held_;   // what some snapshot has
+    Ranges apart_;  // and of that what the volume does not have
 
     std::vector<Ref<Node>> touched_;
     std::map<Directory*, std::pair<Ref<Directory>, std::set<std::string, std::less<>>>> names_;

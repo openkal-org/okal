@@ -22,12 +22,15 @@ class Ranges {
 public:
     void add(Size begin, Size size);
     void remove(Size begin, Size size);
+    void remove(const Ranges& others);
     void clear();
     // The first part that lies at or behind `from' and before `end'; of no size where there is
     // none.
     Range part(Size from, Size end) const;
     // The last range.
     Range last() const;
+    // Each of them, in their order.
+    void each(const std::function<void(Range)>& with) const;
     // The first range that has room for `size' at a multiple of `alignment': where that begins.
     std::optional<Size> room(Size size, Size alignment) const;
     // Of all of them together.
@@ -51,6 +54,8 @@ public:
     void give_back(Size address, Size size);
     // This very range; false where a part of it was given out.
     bool take_at(Size address, Size size);
+    // What of this range is not given out yet, and is from now on.
+    Ranges take_rest(Range range);
     // Behind here nothing is given out.
     Size end() const;
 

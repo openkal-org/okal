@@ -122,18 +122,22 @@ to one, and they can be mixed: okal in a virtual machine of the system there; a 
 it on as virtio; drivers of its own. What they need of the kernel is said here so that it is not built out of reach: devices
 that come and go, several processors, a system that sleeps, memory that is given to a device.
 
-## 7. A machine is a value *(planned)*
+## 7. A machine is a value
 
 All of a machine's state is in the kernel, its programs' memory and the volume, and what nobody foresees comes in by the
 port and the devices alone. So a machine can be kept, gone back to, and begun twice.
 
 | | What is kept | A page | A machine of its own |
 |---|---|---|---|
-| the volume | all files, by the place in the log that a name was given to | yes | yes |
-| the whole machine | the programs as they run, with the volume | no: an engine does not let a stack of WebAssembly be read | yes |
-| a run | what came in, so that the run can be repeated | for a program of one task | with one processor |
+| the volume *(built)* | all files, [by a name for a batch of the log](spec/volume.md#5-snapshots) | yes | yes |
+| the whole machine *(planned)* | the programs as they run, with the volume | no: an engine does not let a stack of WebAssembly be read | yes |
+| a run *(planned)* | what came in, so that the run can be repeated | for a program of one task | with one processor |
 
-One that is begun twice has the same random numbers in its programs' libraries, which the kernel cannot see; so the second
+A snapshot of the volume is taken while programs run, and is of one moment. It costs the writing of the volume's batch,
+which names the files and where their parts are and has none of their bytes. What it has is not written over until it is
+removed. Going back is opening the volume by its name; a copy of it is a volume of its own.
+
+One machine that is begun twice has the same random numbers in its programs' libraries, which the kernel cannot see; so the second
 is for trying, and not for keeping. Connections are broken in it, and the kernel's own source is seeded again. A whole
 machine is read only by the version that kept it; a volume by every later one.
 

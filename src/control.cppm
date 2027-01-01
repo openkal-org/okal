@@ -36,6 +36,14 @@ int remove(Bytes path);
 // Its length, or the negated error.
 Word file_size(Bytes path);
 
+// The volume as it was at one moment, by a name, for a volume that is kept. One is there, or is no
+// more, with the next writing that succeeds (`Store::ask').
+int take_snapshot(Bytes name);
+int remove_snapshot(Bytes name);
+// The so manyth: how long its name is, of which as much is written as there is room for, and when
+// it was taken. Zero behind the last.
+std::size_t snapshot(unsigned number, char* to, std::size_t room, Size& taken);
+
 // Streams of the keeper's: where output goes, what a program reads, and both with a screen's
 // manners.
 unsigned new_outlet();

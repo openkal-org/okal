@@ -45,6 +45,15 @@ void Ranges::remove(Size begin, Size size) {
     }
 }
 
+void Ranges::remove(const Ranges& others) {
+    others.each([&](Range other) { remove(other.begin, other.size); });
+}
+
+void Ranges::each(const std::function<void(Range)>& with) const {
+    for (const auto& [begin, end] : all_)
+        with({begin, end - begin});
+}
+
 void Ranges::clear() {
     all_.clear();
     size_ = 0;
@@ -99,6 +108,15 @@ bool Space::take_at(Size address, Size size) {
         return false;
     free_.remove(address, size);
     return true;
+}
+
+Ranges Space::take_rest(Range range) {
+    Ranges rest;
+    while (const Range part = free_.part(range.begin, range.end())) {
+        rest.add(part.begin, part.size);
+        free_.remove(part.begin, part.size);
+    }
+    return rest;
 }
 
 Size Space::end() const {
