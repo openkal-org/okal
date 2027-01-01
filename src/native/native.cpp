@@ -26,11 +26,22 @@ namespace {
 
 constexpr Size kMemory = Size{8} << 30;
 std::atomic<bool> g_is_short = false;
+thread_local bool t_has_lacked = false;
 std::atomic<Size> g_asked = 0, g_fails = 0;
 
 // Whether what is asked now is done.
 bool goes_well() {
     return ++g_asked != g_fails.load();
+}
+
+// Whether memory of a program is used as is asked: it is not where there is none at that address,
+// nor where what is asked now is not done, which is then for want of a page.
+bool is_reached(Size address) {
+    if (!address)
+        return false;
+    const bool is_there = goes_well();
+    t_has_lacked |= !is_there;
+    return is_there;
 }
 
 Size clock_of(clockid_t which) {
@@ -163,28 +174,31 @@ Size native::fail(Size when) {
 extern "C++" {
 
 bool port::read(void* to, Size from, Size size) {
-    if (!from || !goes_well())
+    if (!is_reached(from))
         return false;
     std::memcpy(to, reinterpret_cast<const void*>(from), size);
     return true;
 }
 bool port::write(Size to, const void* from, Size size) {
-    if (!to || !goes_well())
+    if (!is_reached(to))
         return false;
     std::memcpy(reinterpret_cast<void*>(to), from, size);
     return true;
 }
 bool port::clear(Size to, Size size) {
-    if (!goes_well())
+    if (!is_reached(to))
         return false;
     std::memset(reinterpret_cast<void*>(to), 0, size);
     return true;
 }
 bool port::load(Size address, std::uint32_t& value) {
-    if (!address || !goes_well())
+    if (!is_reached(address))
         return false;
     value = std::atomic_ref(*reinterpret_cast<std::uint32_t*>(address)).load();
     return true;
+}
+bool port::has_lacked() {
+    return std::exchange(t_has_lacked, false);
 }
 bool port::provide(unsigned, Size, Size) {
     return goes_well();

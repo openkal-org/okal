@@ -194,7 +194,14 @@ void fails_everywhere(void (*work)(Run&)) {
     expect(gt(asked, Size{10}));
     int told = 0;
     for (Size when = 1; when <= asked; ++when) {
-        told += done(work, when).answers != well;
+        const std::vector<Word> answers = done(work, when).answers;
+        // What the program gave is right, so nothing is said against it. Later calls may be given
+        // what was not made.
+        if (const auto [answer, usual] = std::ranges::mismatch(answers, well);
+            answer != answers.end() && usual != well.end()) {
+            ++told;
+            expect(std::abs(*answer) != kInvalid) << "at the failure" << when;
+        }
         expect(eq(held(), before)) << "after the failure" << when;
         expect(eq(done(work).answers, well)) << "after the failure" << when;
     }
