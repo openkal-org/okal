@@ -9,11 +9,11 @@ import kernel.console;
 import kernel.entries;
 import kernel.files;
 import kernel.heap;
+import kernel.names;
 import kernel.pages;
 import kernel.space;
 import okal;
 import okal.base;
-import okal.names;
 
 namespace kernel::programs {
 
@@ -192,7 +192,6 @@ AddressSpace::Mended mend(Size address) {
 
 // Goes on with the program until the call that began here returns.
 Word run(void* state) {
-    const std::span<const okal::names::Name> names = okal::names::all();
     for (;;) {
         base::before_program();
         arch::trap_frame why{};
@@ -203,10 +202,10 @@ Word run(void* state) {
                     const Size number = arch::get(state, arch::user_register::number);
                     if (number == entries::kReturned)
                         return static_cast<Word>(arch::get(state, arch::user_register::argument));
-                    if (number >= names.size())
+                    if (number >= kNames.size())
                         fail(okal::cause::illegal);
                     arch::set(state, arch::user_register::result,
-                              static_cast<Size>(call(names[number], state)));
+                              static_cast<Size>(call(kNames[number], state)));
                     break;
                 }
             case arch::trap_kind::interrupt:

@@ -44,6 +44,32 @@ std::string linked(const std::vector<Part>& parts, std::string_view mark = {}) {
     return file;
 }
 
+UTest asks{"what an image says it needs", [] {
+               constexpr std::uint64_t kCore = 0x5f;
+               const auto image = [](std::uint64_t interfaces) {
+                   std::string note;
+                   put(note, 0, std::uint32_t{8});
+                   put(note, 4, std::uint32_t{16});
+                   put(note, 8, std::uint32_t{1});
+                   note += std::string_view("OPENKAL", 8);
+                   put(note, 28, interfaces);
+                   std::string file = linked({{0, note}}, {"\0OPENKAL", 8});
+                   put(file, 64, std::uint32_t{4});
+                   return file;
+               };
+               "the features of the interfaces beyond those of every kernel"_test = [&] {
+                   expect(needs(image(kCore)) == std::vector<std::string_view>{});
+                   expect(needs(image(kCore | 3 << 11 | 1 << 21)) ==
+                          std::vector<std::string_view>{"connections", "events"});
+               };
+               "nothing of a file that is no image, or not whole"_test = [&] {
+                   expect(!needs(linked({{0, "bytes"}})));
+                   const std::string whole = image(kCore);
+                   for (std::size_t size = 0; size < whole.size(); ++size)
+                       expect(!needs(std::string_view(whole).substr(0, size))) << size;
+               };
+           }};
+
 UTest lies{"a linked file as it lies in memory", [] {
                "its parts lie where their addresses say, with zeros between"_test = [] {
                    const auto bytes = as_it_lies(linked({{0x2004, "later"}, {0x2000, "one"}}));

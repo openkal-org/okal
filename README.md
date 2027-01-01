@@ -38,7 +38,8 @@ Nothing is released, and what is described here changes without notice.
 ## Parts
 
 - `src/`: the system, C++23 modules. `platform/`: what lies beneath it on a machine (`base`), and how mcpp builds for it.
-- `apps/`: the kernel of a machine, the loader of images, and `okal-run`, which has a virtual machine for each program.
+- `apps/`: the kernel of a machine (`--features system` for all of it), the loader of images, and `okal-run`, which has a
+  virtual machine for each program.
 
 ## Running and testing
 

@@ -1,4 +1,5 @@
-// openkal's functions as a program calls them, where the kernel has little memory left.
+// openkal's functions as a program calls them: which there are, and what they say where the kernel
+// has little memory left.
 import std;
 import mcpplibs.mtest;
 import okal;
@@ -10,6 +11,8 @@ using namespace mcpplibs::mtest;
 
 namespace {
 
+constexpr auto kName = [](const names::Name& one) { return std::string_view(one.name); };
+
 Word call(std::string_view name, auto... given) {
     std::array<Word, 9> all{};
     std::size_t count = 0;
@@ -20,13 +23,40 @@ Word call(std::string_view name, auto... given) {
             return static_cast<Word>(value);
     };
     ((all[count++] = word(given)), ...);
-    const auto names = names::all();
-    const auto found = std::ranges::find(names, name, [](const names::Name& one) {
-        return std::string_view(one.name);
-    });
-    expect(fatal(found != names.end())) << name;
+    const auto found = std::ranges::find(names::kAll, name, kName);
+    expect(fatal(found != names::kAll.end())) << name;
     return std::apply(found->function, all);
 }
+
+// What a program that writes a line and ends calls.
+constexpr bool is_of_hello(std::string_view name) {
+    return name == "kal_stdout" || name == "kal_stream_write" || name == "kal_exit";
+}
+
+UTest choice{"which of them a place shows", [] {
+                 "all of them, each once"_test = [] {
+                     std::set<std::string_view> names;
+                     for (const names::Name& one : names::kAll)
+                         expect(names.insert(one.name).second) << one.name;
+                     expect(ge(names.size(), 203U));
+                     constexpr Size kDebug = at(18), kSchedule = at(20);
+                     expect(eq(static_cast<Size>(call("kal_interfaces")) | interface::executable,
+                               (at(22) - 1) & ~(kDebug | kSchedule)));
+                 };
+                 "those that are chosen, and the others refused as openkal says it"_test = [] {
+                     constexpr auto& kChosen = names::kChosen<is_of_hello>;
+                     const auto answer = [&](std::string_view name) {
+                         const auto found = std::ranges::find(kChosen, name, kName);
+                         expect(fatal(found != kChosen.end())) << name;
+                         return found->function(0, 0, 0, 0, 0, 0, 0, 0, 0);
+                     };
+                     expect(eq(static_cast<Size>(answer("kal_interfaces")),
+                               interface::abort | interface::stream));
+                     expect(eq(answer("kal_fs_open"), Word{kNotSupported}));
+                     expect(eq(answer("kal_fs_read_at"), Word{-kNotSupported}));
+                     expect(eq(answer("kal_alloc"), Word{0}));
+                 };
+             }};
 
 UTest
     shortage{"where the kernel has little memory left", [] {

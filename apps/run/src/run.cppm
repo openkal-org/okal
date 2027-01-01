@@ -17,6 +17,9 @@ bool is_linked(std::string_view file);
 // Such a file's bytes, as they lie in memory from its first address on.
 Result<std::string> as_it_lies(std::string_view file);
 
+// The features of okal's kernel that an image of openkal cannot do without, by their names.
+Result<std::vector<std::string_view>> needs(std::string_view image);
+
 struct File {
     std::string path;  // without a `/' before it
     std::string bytes;

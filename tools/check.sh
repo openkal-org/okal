@@ -25,20 +25,32 @@ if wants native; then
   (cd apps/run && mcpp test)
 fi
 if wants machine; then
-  OKAL_KERNEL=$(built apps/kernel kernel x86_64-okal-kernel)
   OKAL_LOADER=$(built apps/loader loader x86_64-okal-loader)
   PATH=$(dirname "$(built apps/run okal-run)"):$PATH
-  export OKAL_KERNEL OKAL_LOADER PATH
+  export OKAL_KERNEL=$here/target/kernel OKAL_LOADER PATH
+  version=$(sed -n 's/^mcpplibs.openkal = "\(.*\)"$/\1/p' tests/machine/mcpp.toml) suite=target/openkal-$version
+  [ -d "$suite" ] || {
+    git clone --quiet --depth 1 --branch "$version" https://github.com/openkal-org/openkal "$suite"
+    printf '\n[target.x86_64-openkal]\nplatform = "openkal-platform@0.34.8"\n' >> "$suite/tests/cts/mcpp.toml"
+  }
+
+  # A kernel with these features is no larger than its level is to be, and what it says it has does what openkal says of
+  # it, by openkal's own cases.
+  holds() {  # FEATURES KILOBYTES OF_THE_SUITE
+    ln -f "$(built apps/kernel kernel x86_64-okal-kernel ${1:+--features "$1"})" "$OKAL_KERNEL"
+    local size
+    size=$(size "$OKAL_KERNEL" | awk 'NR == 2 { print $1 + $2 }')
+    echo "the kernel with ${1:-no feature}: $size bytes, $2 KB at most"
+    [ "$size" -le $(($2 * 1000)) ]
+    okal-run "$(built "$suite/tests/cts" openkal-conformance.oke x86_64-openkal --features "$3")"
+  }
+  small=core,env,time,random,fs,process,task,terminal,timeout,region,exec,prof
+  holds "" 150 "$small"
+  holds system 300 "$small,conn,datagram,space,map,event,unit,apart,send,whole"
+
   # One program as its own kernel, and the same as an image that okal starts.
   okal-run --alone "$(built examples/hello hello x86_64-okal-musl)" one two
   okal-run "$(built examples/hello hello.oke x86_64-openkal)" one two
-  # Cases that run on okal, and openkal's own of what an implementation does.
+  # Cases that run on okal.
   (cd tests/machine && mcpp test --target x86_64-openkal --profile release)
-  suite=target/openkal-$(sed -n 's/^mcpplibs.openkal = "\(.*\)"$/\1/p' tests/machine/mcpp.toml)
-  [ -d "$suite" ] || {
-    git clone --quiet --depth 1 --branch "${suite##*-}" https://github.com/openkal-org/openkal "$suite"
-    printf '\n[target.x86_64-openkal]\nplatform = "openkal-platform@0.34.8"\n' >> "$suite/tests/cts/mcpp.toml"
-  }
-  okal-run "$(built "$suite/tests/cts" openkal-conformance.oke x86_64-openkal \
-    --features core,env,time,random,fs,process,task,terminal,conn,datagram,space,timeout,map,region,event,unit,apart,send,whole,exec)"
 fi

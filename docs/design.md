@@ -56,19 +56,30 @@ interface means: what was left out is missing when a program is linked or starte
 | interfaces | tasks, time, an end | those of `base` *(built)* | all of openkal *(built)* |
 | where drivers are | none *(built)* | in the kernel | in programs |
 
-Five levels have names and a limit of size. Each has the tasks of the one before it, by the same code, and adds to it. What
-checks the limits is planned.
+Five levels have names and a limit of size. Each has the tasks of the one before it, by the same code, and adds to it.
 
 | Level | Has | For | Limit | Now |
 |---|---|---|---|---|
 | tasks | priorities, waiting at a word, a clock; no memory that is given out | sensors, control, microcontrollers | 3 KB | planned; a trial on 32-bit RISC-V is 1.1 KB with its program |
 | base | memory, streams, random numbers, arguments | one program | 16 KB | 12 KB on x86-64, with address spaces |
-| small | programs, files in memory, pipes | a device with one purpose | 150 KB | planned |
-| system | all of openkal but devices | virtual machines, containers | 300 KB | 184 KB |
+| small | programs, files in memory, pipes, terminals | a device with one purpose | 150 KB | 136 KB |
+| system | all of openkal but devices | virtual machines, containers | 300 KB | 185 KB |
 | whole | a disk and a network | machines of every kind | 500 KB | planned |
 
 The size is the code and the constants of a kernel, with nothing of a program. It is built for size and seen whole at the link,
 which is as fast here as a build for speed: a call 590 ns, a file of 1 MiB written in 82 µs, in a virtual machine.
+
+*Built* for the interfaces of a kernel of many programs: without a feature it is `small`, with `system` it has all, and
+each of `connections` (22 KB), `copies` (12), `events` (13), `maps` (3), `secrets` (2) and `units` (5) is added by itself.
+
+- **One table decides.** A program reaches the kernel by the names of openkal's functions alone. Which of them lead to
+  one of the kernel's is chosen as it is built; what nothing leads to is not linked, with all that only it used. No part
+  of the kernel asks whether another is there.
+- **What is left out says so.** Its name answers `kal_err_not_supported`, its interface is not among `kal_interfaces`, and
+  properties that rest on it are not claimed. An image names the interfaces it cannot do without, so its loader refuses
+  it by name before it runs. `okal-run --needs program.oke` tells the features for it, as `mcpp build --features` takes them.
+- **Each choice is held to openkal.** `tools/check.sh` builds `small` and `system`, compares their sizes with the limits and
+  runs openkal's conformance suite for the interfaces of each.
 
 ## 3. The kernel *(built)*
 
@@ -190,8 +201,8 @@ machine is read only by the version that kept it; a volume by every later one.
 
 ## 8. How it is held to openkal
 
-- openkal's conformance suite decides, in every place. In a virtual machine all 556 observations it makes hold, and 13
-  concern what is not claimed. What okal cannot do is an interface that is missing, a property or an error, and never a
+- openkal's conformance suite decides, in every place. In a virtual machine all 562 observations it makes hold, and the
+  338 that concern the kernel `small`. What okal cannot do is an interface that is missing, a property or an error, and never a
   third behaviour.
 - Cases of okal's own run on it as any program does (`tests/machine`): they are written with
   [mtest](https://github.com/mcpp-community/mtest), built for openkal, and `okal-run` has a virtual machine for each file of

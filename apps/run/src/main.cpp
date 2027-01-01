@@ -8,6 +8,7 @@ namespace run = okal::run;
 
 constexpr std::string_view kUsage =
     "okal-run [OPTIONS] PROGRAM [WORDS...]\n"
+    "okal-run --needs IMAGE...: the features of the kernel they cannot do without\n"
     "  --kernel FILE     okal's kernel; otherwise what OKAL_KERNEL names\n"
     "  --loader FILE     what starts images of openkal; otherwise what OKAL_LOADER names\n"
     "  --machine DIR     the virtual machine's programs; otherwise xlings' package `luban'\n"
@@ -28,6 +29,22 @@ std::string bytes_of(const std::filesystem::path& file) {
         fail(std::format("{}: {}", file.string(), bytes.error()));
     return *std::move(bytes);
 }
+// As `mcpp build --features' takes them.
+int tell_needs(std::span<char* const> images) {
+    std::set<std::string_view> all;
+    for (const char* const image : images) {
+        const auto bytes = run::read(image);
+        const auto names = bytes ? run::needs(*bytes) : std::unexpected(bytes.error());
+        if (!names)
+            fail(std::format("{}: {}", image, names.error()));
+        all.insert(names->begin(), names->end());
+    }
+    std::string words;
+    for (const std::string_view name : all)
+        words += std::format("{}{}", words.empty() ? "" : ",", name);
+    std::println("{}", words);
+    return 0;
+}
 std::string named(const char* name) {
     const char* const value = std::getenv(name);
     return value ? value : "";
@@ -36,6 +53,8 @@ std::string named(const char* name) {
 }  // namespace
 
 int main(int count, char** given) {
+    if (count > 1 && std::string_view(given[1]) == "--needs")
+        return tell_needs(std::span(given + 2, given + count));
     std::string kernel = named("OKAL_KERNEL"), loader = named("OKAL_LOADER");
     run::Machine machine;
     bool is_alone = false;

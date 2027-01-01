@@ -11,7 +11,7 @@ repo        = "https://github.com/openkal-org/okal"
 mcpplibs.openkal = "0.27.9"
 
 [build]
-sources = ["src/*", "src/files/*", "src/memory/*", "src/process/*", "src/stream/*"]
+sources = ["src/*", "src/files/*", "src/memory/*", "src/names/*", "src/process/*", "src/stream/*"]
 
 # The kernel has no C library below it on a machine, and of the C++ library what needs none.
 [target.'cfg(os = "okal")'.build]

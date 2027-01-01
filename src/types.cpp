@@ -132,22 +132,31 @@ static_assert(exec::executes == KAL_EXEC_MAP_EXECUTE);
 static_assert(exec::early == KAL_EXEC_MAP_PREFETCH);
 static_assert(exec::marked == KAL_EXEC_MAP_BTI);
 static_assert(exec::written == KAL_EXEC_MAP_WRITE);
-static_assert(interface::executable == KAL_IFACE_EXEC);
 static_assert(kRegionCommit == KAL_REGION_COMMIT);
-static_assert(interface::task == KAL_IFACE_TASK);
+static_assert(interface::abort == KAL_IFACE_ABORT);
+static_assert(interface::stream == KAL_IFACE_STREAM);
+static_assert(interface::memory == KAL_IFACE_MEMORY);
+static_assert(interface::env == KAL_IFACE_ENV);
 static_assert(interface::time == KAL_IFACE_TIME);
+static_assert(interface::random == KAL_IFACE_RANDOM);
+static_assert(interface::files == KAL_IFACE_FS);
+static_assert(interface::process == KAL_IFACE_PROCESS);
+static_assert(interface::task == KAL_IFACE_TASK);
+static_assert(interface::executable == KAL_IFACE_EXEC);
+static_assert(interface::terminal == KAL_IFACE_TERMINAL);
+static_assert(interface::connection == KAL_IFACE_CONN);
+static_assert(interface::datagram == KAL_IFACE_DATAGRAM);
+static_assert(interface::space == KAL_IFACE_SPACE);
+static_assert(interface::timeout == KAL_IFACE_TIMEOUT);
+static_assert(interface::map == KAL_IFACE_MAP);
 static_assert(interface::region == KAL_IFACE_REGION);
-static_assert((interface::provided & ~(KAL_IFACE_CONN | KAL_IFACE_DATAGRAM | KAL_IFACE_EVENT |
-                                       KAL_IFACE_PROF | KAL_IFACE_SECRET | KAL_IFACE_SPACE)) ==
-              (KAL_IFACE_ABORT | KAL_IFACE_STREAM | KAL_IFACE_MEMORY | KAL_IFACE_ENV |
-               KAL_IFACE_TIME | KAL_IFACE_RANDOM | KAL_IFACE_FS | KAL_IFACE_TASK |
-               KAL_IFACE_TERMINAL | KAL_IFACE_TIMEOUT | KAL_IFACE_REGION | KAL_IFACE_MAP |
-               KAL_IFACE_PROCESS));
+static_assert(interface::prof == KAL_IFACE_PROF);
+static_assert(interface::secret == KAL_IFACE_SECRET);
+static_assert(interface::event == KAL_IFACE_EVENT);
 static_assert(interface::task_properties ==
               (KAL_TASK_PROP_PREEMPTIVE | KAL_TASK_PROP_PARALLEL | KAL_TASK_PROP_WAIT_TIMEOUT |
                KAL_TASK_PROP_THREAD_LOCAL));
 static_assert(interface::time_properties == KAL_TIME_PROP_WALL_AVAILABLE);
-static_assert(interface::process == KAL_IFACE_PROCESS);
 static_assert(interface::process_properties ==
               (KAL_PROCESS_PROP_TERMINATE | KAL_PROCESS_PROP_STREAM_PASSING |
                KAL_PROCESS_PROP_EXIT_STATUS | KAL_PROCESS_PROP_PIPE | KAL_PROCESS_PROP_GRANT_DIR |
@@ -168,12 +177,7 @@ static_assert(shape::message == KAL_CONN_MESSAGE);
 static_assert(shape::handles == KAL_CONN_HANDLES);
 static_assert(direction::read == KAL_SHUT_READ);
 static_assert(direction::write == KAL_SHUT_WRITE);
-static_assert(interface::connection == KAL_IFACE_CONN);
-static_assert(interface::datagram == KAL_IFACE_DATAGRAM);
-static_assert(interface::event == KAL_IFACE_EVENT);
-static_assert(interface::space == KAL_IFACE_SPACE);
 static_assert(interface::space_properties == KAL_SPACE_PROP_CLONE_HANDLES);
-static_assert((interface::provided & KAL_IFACE_SECRET) != 0);
 static_assert(interface::connection_properties ==
               (KAL_CONN_PROP_IPV6 | KAL_CONN_PROP_HALFCLOSE | KAL_CONN_PROP_ADDRESS |
                KAL_CONN_PROP_STREAM_HANDLES));

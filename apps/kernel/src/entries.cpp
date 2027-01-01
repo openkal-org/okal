@@ -2,10 +2,10 @@ module kernel.entries;
 import mcpplibs.openarch;
 import okal.library;
 import kernel.heap;
+import kernel.names;
 import kernel.pages;
 import kernel.space;
 import okal;
-import okal.names;
 
 namespace kernel::entries {
 
@@ -33,15 +33,14 @@ std::vector<std::byte*>& pages() {
 }  // namespace
 
 void begin() {
-    const std::span<const okal::names::Name> names = okal::names::all();
-    const Size gates = kTable + (names.size() + 1) * sizeof(Entry);
-    const Size texts = gates + names.size() * kGate;
+    const Size gates = kTable + (kNames.size() + 1) * sizeof(Entry);
+    const Size texts = gates + kNames.size() * kGate;
     std::vector<std::byte> bytes(texts);
     arch::write_gate(bytes.data(), kReturned);
     std::memcpy(bytes.data() + kCaller, reinterpret_cast<const void*>(&call_and_return),
                 kCallerSize);
-    for (std::size_t index = 0; index < names.size(); ++index) {
-        const std::string_view name = names[index].name;
+    for (std::size_t index = 0; index < kNames.size(); ++index) {
+        const std::string_view name = kNames[index].name;
         const Entry entry{kPlace + bytes.size(), kPlace + gates + index * kGate};
         std::memcpy(bytes.data() + kTable + index * sizeof entry, &entry, sizeof entry);
         arch::write_gate(bytes.data() + gates + index * kGate, static_cast<unsigned>(index));

@@ -33,6 +33,15 @@ struct Segment {
     std::uint64_t from, address, size;
 };
 
+struct Feature {
+    unsigned position;  // of openkal's interface
+    std::string_view name;
+};
+constexpr Feature kFeatures[] = {
+    {11, "connections"}, {12, "connections"}, {13, "copies"},
+    {15, "maps"},        {19, "secrets"},     {21, "events"},
+};
+
 }  // namespace
 
 Result<std::string> read(const std::filesystem::path& file) {
@@ -86,6 +95,42 @@ Result<std::string> as_it_lies(std::string_view file) {
         file.copy(bytes.data() + where, segment.size, segment.from);
     }
     return bytes;
+}
+
+Result<std::vector<std::string_view>> needs(std::string_view image) {
+    constexpr std::uint32_t kNote = 4, kVersion = 1;
+    constexpr std::string_view kOwner("OPENKAL", 8);
+    const std::optional<Beginning> begin = beginning(image);
+    if (!begin || is_linked(image))
+        return std::unexpected("the file is not an image of openkal");
+    for (unsigned number = 0; number < begin->count; ++number) {
+        const std::uint64_t header = begin->headers + std::uint64_t{number} * begin->size;
+        const auto type = at<std::uint32_t>(image, header);
+        const auto from = at<std::uint64_t>(image, header + 0x08),
+                   size = at<std::uint64_t>(image, header + 0x20);
+        if (!size || *type != kNote || *from > image.size())
+            continue;
+        // Each note: the sizes of its owner's name and of what it says, its kind, and both.
+        for (std::uint64_t note = *from; note - *from < *size;) {
+            const auto owner = at<std::uint32_t>(image, note),
+                       says = at<std::uint32_t>(image, note + 4),
+                       kind = at<std::uint32_t>(image, note + 8);
+            if (!kind)
+                break;
+            const auto whole = [](std::uint64_t bytes) { return (bytes + 3) / 4 * 4; };
+            const std::uint64_t words = note + 12 + whole(*owner);
+            const auto interfaces = at<std::uint64_t>(image, words + 8);
+            if (*kind == kVersion && interfaces && image.substr(note + 12).starts_with(kOwner)) {
+                std::vector<std::string_view> names;
+                for (const auto& [position, name] : kFeatures)
+                    if (*interfaces >> position & 1 && !std::ranges::contains(names, name))
+                        names.push_back(name);
+                return names;
+            }
+            note = words + whole(*says);
+        }
+    }
+    return std::unexpected("the image does not say what it needs");
 }
 
 std::string archive(std::span<const File> files) {

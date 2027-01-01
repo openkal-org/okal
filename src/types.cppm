@@ -205,21 +205,29 @@ inline constexpr Size written = at(3);
 inline constexpr Size kRegionCommit = at(0);
 
 namespace interface {
-inline constexpr Size task = at(8);
+inline constexpr Size abort = at(0);
+inline constexpr Size stream = at(1);
+inline constexpr Size memory = at(2);
+inline constexpr Size env = at(3);
 inline constexpr Size time = at(4);
-inline constexpr Size region = at(16);
-inline constexpr Size executable = at(9);  // only where there is memory for it
-// What this implementation provides now. An interface that is not here is answered as absent.
-inline constexpr Size provided = at(0) | at(1) | at(2) | at(3) | at(4) | at(5) | at(6) | at(8) |
-                                 at(10) | at(14) | at(16) | at(15) | at(7) | at(11) | at(12) |
-                                 at(13) | at(17) | at(19) | at(21);
-inline constexpr Size task_properties = at(0) | at(1) | at(2) | at(3);
-inline constexpr Size time_properties = at(0);
+inline constexpr Size random = at(5);
+inline constexpr Size files = at(6);
 inline constexpr Size process = at(7);
+inline constexpr Size task = at(8);
+inline constexpr Size executable = at(9);
+inline constexpr Size terminal = at(10);
 inline constexpr Size connection = at(11);
 inline constexpr Size datagram = at(12);
-inline constexpr Size event = at(21);
 inline constexpr Size space = at(13);
+inline constexpr Size timeout = at(14);
+inline constexpr Size map = at(15);
+inline constexpr Size region = at(16);
+inline constexpr Size prof = at(17);
+inline constexpr Size secret = at(19);
+inline constexpr Size event = at(21);
+
+inline constexpr Size task_properties = at(0) | at(1) | at(2) | at(3);
+inline constexpr Size time_properties = at(0);
 // The handles are held by both.
 inline constexpr Size space_properties = at(0);
 // IPv6, ending one direction, an address, handles beside a stream.
