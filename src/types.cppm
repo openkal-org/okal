@@ -235,7 +235,7 @@ inline constexpr Size process_properties =
 inline constexpr Size region_properties = 0;
 }  // namespace interface
 
-inline constexpr Size kVersion = 0x1b0008;  // 0.27.8
+inline constexpr Size kVersion = 0x1b0009;  // 0.27.9
 
 // The structures a program lays out in its own memory.
 struct NodeInfo {
