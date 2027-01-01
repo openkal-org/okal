@@ -65,6 +65,8 @@ Size limit_of(Word nanoseconds) {
 
 Word properties(Size of) {
     switch (of) {
+        case interface::executable:
+            return static_cast<Word>(exec::properties());
         case interface::task:
             return static_cast<Word>(interface::task_properties);
         case interface::time:
@@ -96,7 +98,8 @@ extern "C" {
     return static_cast<Word>(kVersion);
 }
 [[gnu::used]] Word program_kal_interfaces(Word, Word, Word, Word, Word, Word, Word, Word, Word) {
-    return static_cast<Word>(interface::provided);
+    return static_cast<Word>(interface::provided |
+                             (exec::properties() ? interface::executable : 0));
 }
 [[gnu::used]] Word program_kal_props(Word of, Word, Word, Word, Word, Word, Word, Word, Word) {
     return properties(as_size(of));
@@ -916,6 +919,66 @@ extern "C" {
     return 0;
 }
 
+// --- exec: memory for a loader ---
+
+[[gnu::used]] Word program_kal_exec_alloc(Word size, Word, Word, Word, Word, Word, Word, Word,
+                                          Word) {
+    Guard guard;
+    return exec::allocate(guard, 0, size);
+}
+[[gnu::used]] Word program_kal_exec_alloc_at(Word at, Word size, Word, Word, Word, Word, Word, Word,
+                                             Word) {
+    Guard guard;
+    return at ? exec::allocate(guard, at, size) : 0;
+}
+[[gnu::used]] Word program_kal_exec_free(Word region, Word size, Word, Word, Word, Word, Word, Word,
+                                         Word) {
+    Guard guard;
+    exec::release(guard, region, as_size(size));
+    return 0;
+}
+[[gnu::used]] Word program_kal_exec_granularity(Word, Word, Word, Word, Word, Word, Word, Word,
+                                                Word) {
+    return static_cast<Word>(exec::kGranularity);
+}
+[[gnu::used]] Word program_kal_exec_map_part(Word region, Word offset, Word size, Word file,
+                                             Word at, Word how, Word, Word, Word) {
+    Guard guard;
+    return exec::map(guard, region, as_size(offset), as_size(size), file, as_size(at),
+                     as_size(how));
+}
+[[gnu::used]] Word program_kal_exec_publish(Word region, Word size, Word, Word, Word, Word, Word,
+                                            Word, Word) {
+    Guard guard;
+    const Size whole =
+        (as_size(size) + exec::kGranularity - 1) / exec::kGranularity * exec::kGranularity;
+    return exec::publish(guard, region, 0, whole);
+}
+[[gnu::used]] Word program_kal_exec_publish_part(Word region, Word offset, Word size, Word, Word,
+                                                 Word, Word, Word, Word) {
+    Guard guard;
+    return exec::publish(guard, region, as_size(offset), as_size(size));
+}
+[[gnu::used]] Word program_kal_exec_seal_part(Word region, Word offset, Word size, Word flags, Word,
+                                              Word, Word, Word, Word) {
+    Guard guard;
+    return exec::seal(guard, region, as_size(offset), as_size(size), as_size(flags));
+}
+
+// --- what is no standard's: what the loader of a place asks, which lies in the program's memory
+
+// The file the program is started from, which it may not find under its name: to read, once.
+[[gnu::used]] Word program_okal_image(Word out, Word, Word, Word, Word, Word, Word, Word, Word) {
+    Guard guard;
+    Process& process = guard.process();
+    const Ref<Object> file = std::exchange(process.image_file, {});
+    if (!file)
+        return kNotFound;
+    const Word handle =
+        process.handles.add(Handle::file, made<OpenFile>(file.as<File>(), open::read));
+    return guest::give(out, handle) ? kOk : kInvalid;
+}
+
 // --- prof: nothing measures a program here ---
 
 [[gnu::used]] Word program_kal_prof_active(Word, Word, Word, Word, Word, Word, Word, Word, Word) {
@@ -1156,6 +1219,14 @@ constexpr names::Name kNames[] = {
     {"kal_event_wait", program_kal_event_wait},
     {"kal_event_watch", program_kal_event_watch},
     {"kal_event_write", program_kal_event_write},
+    {"kal_exec_alloc", program_kal_exec_alloc},
+    {"kal_exec_alloc_at", program_kal_exec_alloc_at},
+    {"kal_exec_free", program_kal_exec_free},
+    {"kal_exec_granularity", program_kal_exec_granularity},
+    {"kal_exec_map_part", program_kal_exec_map_part},
+    {"kal_exec_publish", program_kal_exec_publish},
+    {"kal_exec_publish_part", program_kal_exec_publish_part},
+    {"kal_exec_seal_part", program_kal_exec_seal_part},
     {"kal_exit", program_kal_exit},
     {"kal_free", program_kal_free},
     {"kal_fs_apart_begin", program_kal_fs_apart_begin},
@@ -1304,6 +1375,7 @@ constexpr names::Name kNames[] = {
     {"kal_timeout_wait_process", program_kal_timeout_wait_process},
     {"kal_timeout_write", program_kal_timeout_write},
     {"kal_version", program_kal_version},
+    {"okal_image", program_okal_image},
     {"oki_at_end", program_oki_at_end},
     {"oki_base", program_oki_base},
     {"oki_close", program_oki_close},

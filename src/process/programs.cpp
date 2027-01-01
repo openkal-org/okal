@@ -490,6 +490,7 @@ int start_copy(Guard& guard, Word entry, Word argument, Word stack, Word out) {
     next.end = own.end;
     next.entry = own.entry;
     next.ends = own.ends;
+    next.executables = own.executables;
     next.requests = own.requests;
     if (const int error = files::copy_regions(own, next))
         return refused(error);

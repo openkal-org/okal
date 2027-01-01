@@ -27,6 +27,26 @@ export extern "C++" {
     // It is not used here any more. True where nothing of it is left: it reads as zero as it is
     // provided again.
     bool withdraw(unsigned process, Size begin, Size size);
+    // What a program may do with memory that was provided. False where this place does not know of
+    // it: a program then does what it likes with all it has, and can run nothing it wrote. Asked
+    // about nothing, it says only that.
+    enum class Rights { read, write, execute };
+    bool protect(unsigned process, Size begin, Size size, Rights rights);
+
+    // A file's bytes, as they are at the moment they are read.
+    class Paged {
+    public:
+        virtual ~Paged() = default;
+        // The same for all that have the same bytes, and for none that has others.
+        virtual std::array<Size, 3> identity() const = 0;
+        // Zeros behind the last of them.
+        virtual void read(Size at, std::span<std::byte> to) = 0;
+    };
+    // Memory that was provided holds those bytes, from `at' on; they are read, with the lock held,
+    // as a program first touches them, and what it writes is its own. All is in whole pages. False
+    // where this place cannot: the kernel then copies them.
+    bool map(unsigned process, Size begin, Size size, std::shared_ptr<Paged> from, Size at);
+
     // How much memory there is for all programs, and how much of it is free. False where each
     // program has its own, and what is free of that is known here.
     bool memory(Size& all, Size& free);

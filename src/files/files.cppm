@@ -157,6 +157,8 @@ int list_next_info(Guard& guard, Word directory, Word iterator, Word name, Word 
 int attenuate(Guard& guard, Word directory, Word rights, Word out);
 
 int map(Guard& guard, Word file, Size offset, Size length, Size how, Word out);
+// A part of a file in memory the program has already, in whole pages.
+int map_at(Guard& guard, Word file, Size offset, Size size, Size address);
 // The regions of a program in a copy of its memory; not where one is written together with others.
 int copy_regions(const Process& from, Process& to);
 int map_sync(Guard& guard, Word region, Size length);

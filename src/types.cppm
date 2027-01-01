@@ -189,12 +189,26 @@ inline constexpr Size shared = at(1);
 inline constexpr Size alignment = 65536;
 }  // namespace map
 
+// Of `kal_props' and of the calls of openkal.exec.
+namespace exec {
+inline constexpr Size available = at(1);
+inline constexpr Size file = at(2);
+inline constexpr Size place = at(3);
+inline constexpr Size seal_forever = at(4);
+inline constexpr Size forever = at(0);
+inline constexpr Size executes = at(0);
+inline constexpr Size early = at(1);
+inline constexpr Size marked = at(2);
+inline constexpr Size written = at(3);
+}  // namespace exec
+
 inline constexpr Size kRegionCommit = at(0);
 
 namespace interface {
 inline constexpr Size task = at(8);
 inline constexpr Size time = at(4);
 inline constexpr Size region = at(16);
+inline constexpr Size executable = at(9);  // only where there is memory for it
 // What this implementation provides now. An interface that is not here is answered as absent.
 inline constexpr Size provided = at(0) | at(1) | at(2) | at(3) | at(4) | at(5) | at(6) | at(8) |
                                  at(10) | at(14) | at(16) | at(15) | at(7) | at(11) | at(12) |

@@ -495,7 +495,7 @@ unsigned begin(unsigned program, Size base, Size end, Size entry, Size limit) {
     task->stack = stack;
     task->stack_size = kStack;
     process->backing.add(stack, kStack);
-    process->file = {};
+    process->image_file = std::exchange(process->file, {});
     process->over = false;
     process->begun = kOk;
     process->begun_queue.wake_all();

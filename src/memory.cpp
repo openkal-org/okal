@@ -33,10 +33,12 @@ bool clear_left(Process& process, Size address, Size size) {
 
 }  // namespace
 
-Size take(Process& process, Size size, Size alignment, bool zeroed) {
+Size take(Process& process, Size size, Size alignment, bool zeroed, Size at) {
     if (!is_allowed(process, size))
         return 0;
-    const Size address = process.space.take(size, alignment);
+    const Size address = !at                               ? process.space.take(size, alignment)
+                         : process.space.take_at(at, size) ? at
+                                                           : 0;
     if (!address)
         return 0;
     if (!port::provide(process.number, address, size) ||

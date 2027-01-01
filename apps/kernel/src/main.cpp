@@ -15,6 +15,10 @@ Bytes bytes(std::string_view text) {
     return {text.data(), text.size()};
 }
 
+// The loader of images is the kernel's, and no file of a program's.
+constexpr std::string_view kLoader = "okal/loader";
+std::span<const std::byte> g_loader;
+
 void put(const kernel::Member& member) {
     namespace control = okal::control;
     std::string_view name = member.name;
@@ -22,6 +26,10 @@ void put(const kernel::Member& member) {
         name.remove_prefix(name.starts_with('/') ? 1 : 2);
     if (name.empty() || name == ".")
         return;
+    if (name == kLoader) {
+        g_loader = member.bytes;
+        return;
+    }
     const std::string path = "/" + std::string(name);
     int error = okal::kOk;
     if (member.is_directory()) {
@@ -82,6 +90,6 @@ int main() {
         std::println("okal: no program is named to be started");
         return 1;
     }
-    kernel::programs::prepare();
+    kernel::programs::prepare(g_loader);
     return run(line);
 }

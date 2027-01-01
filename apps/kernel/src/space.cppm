@@ -7,7 +7,8 @@ import okal;
 
 export namespace kernel {
 
-enum class Rights { read, write, execute };
+using okal::port::Paged;
+using okal::port::Rights;
 
 class AddressSpace {
 public:
@@ -26,6 +27,8 @@ public:
     // These addresses may be used from here on. What was provided before stays as it is, and the
     // rest reads as zero. They are of whole pages, as all ranges here are.
     void provide(okal::Size begin, okal::Size size, Rights rights = Rights::write);
+    // What is provided there holds those bytes, from `at' on, as it is first touched.
+    void map(okal::Size begin, okal::Size size, std::shared_ptr<Paged> from, okal::Size at);
     // They may not be used any more, and what lay there is gone.
     void withdraw(okal::Size begin, okal::Size size);
     // The same rights for what is there; false where a part of it is not.
@@ -55,12 +58,14 @@ private:
     struct Area {
         okal::Size end;
         Rights rights;
+        std::shared_ptr<Paged> from;  // what it holds where nothing was written, or nothing
+        okal::Size at = 0;            // of it, where this begins
     };
     using Table = std::uint64_t;
 
     Table* entry(okal::Size address, bool makes);
     void divide(okal::Size at);
-    const Area* area(okal::Size address) const;
+    const std::pair<const okal::Size, Area>* area(okal::Size address) const;
     std::byte* page(okal::Size address, bool writes);
     void set(okal::Size address, Table& entry, std::byte* page, Rights rights);
     void each(Table* table, int level, okal::Size begin,

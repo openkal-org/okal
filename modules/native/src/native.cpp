@@ -179,6 +179,12 @@ bool port::withdraw(unsigned, Size, Size) {
 bool port::memory(Size&, Size&) {
     return false;
 }
+bool port::protect(unsigned, Size, Size, Rights) {
+    return false;
+}
+bool port::map(unsigned, Size, Size, std::shared_ptr<Paged>, Size) {
+    return false;
+}
 
 Size port::monotonic() {
     return clock_of(CLOCK_MONOTONIC);

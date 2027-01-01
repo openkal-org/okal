@@ -15,7 +15,7 @@ main = "src/main.cpp"
 mcpplibs.okal = { path = "../.." }
 mcpplibs.okal-names = { path = "../../modules/names" }
 mcpplibs.okal-machine = { path = "../../modules/machine" }
-openarch = { git = "https://github.com/openlifa/openarch", rev = "613b45c2ecad76ead62a52a50e0f8ffb12a69e0c", default-features = false, features = ["backend-x86-64"] }
+openarch = { git = "https://github.com/openlifa/openarch", rev = "35b7402fb4c8102c50bf26d19fa830436655d3b1", default-features = false, features = ["backend-x86-64"] }
 
 [build]
 # What a program finds and runs is copied into its memory, so it may use nothing of the kernel's.

@@ -199,6 +199,7 @@ okal_gates:
     gate kal_timeout_wait_process
     gate kal_timeout_write
     gate kal_version
+    gate okal_image
 
     .section .data.okal, "aw"
     .globl okal_gates_end

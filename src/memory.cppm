@@ -9,7 +9,8 @@ export namespace okal::memory {
 inline constexpr Size kGranularity = 4096;
 
 // A range that can be read and written; zeroed where it is asked to be. Zero where there is none.
-Size take(Process& process, Size size, Size alignment, bool zeroed);
+// With an address it is the range that begins there, or none.
+Size take(Process& process, Size size, Size alignment, bool zeroed, Size at = 0);
 void give_back(Process& process, Size address, Size size);
 
 Word allocate(Guard& guard, Word size, Word alignment);

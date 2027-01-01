@@ -2,3 +2,5 @@
 [dependencies]
 mcpp = "2026.12.29.2"
 llvm-tools = "22.1.8"
+# The virtual machine the kernel is started in (tools/check-machine.sh).
+luban = "2026.12.31.1"

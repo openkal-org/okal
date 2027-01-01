@@ -82,7 +82,7 @@ Secrets are asked of the keeper, a task at a time. The kernel keeps none and ove
 |---|---|---|---|---|
 | a web page | a memory of WebAssembly each | workers | a file of the page | built, in openkal-web |
 | one program of Linux | nothing: it is the program | threads | a file | built, for tests |
-| a virtual machine, x86-64 | address spaces | `base` | virtio | next |
+| a virtual machine, x86-64 | address spaces | `base` | virtio, next; until then its files are those it was started with | built |
 | the same, arm64 and RISC-V | address spaces | `base` | virtio | after it |
 | a board with an MMU | address spaces | `base` | its own driver | the port is the same; a board is needed to try |
 | a microcontroller | nothing: one program | `base` alone | none | may be built beside the machine |
@@ -91,10 +91,19 @@ The virtual machine is the one [openhal](https://github.com/openlifa/openhal) de
 source, disks and a network as virtio, an arm64 or x86-64 kernel started as a Linux is.
 [mvm](https://github.com/luban-os/mvm) gives it without a change.
 
-On a machine a program is an ok image in an address space of its own. The kernel reads no program's file as a program:
-it maps openkal-image's loader, which was placed when the kernel was built, and the file's bytes, and enters the loader in
-the program's own space and without rights. The loader is the one every other system uses. `kal_*` are entries of a page
-the kernel maps, and lead into it by a trap.
+### On a machine *(built for x86-64)*
+
+- **A program is an ok image in an address space of its own.** The kernel reads no program's file as a program. It puts
+  openkal-image's runner into the new space, as it is, and begins it there without rights; that reads the image and goes
+  on as the program. The runner is the one every other system uses, built over openkal as any program is, without a change.
+- **openkal is entered by names.** The kernel shows every program a few pages with a table of openkal's functions by their
+  names; each asks the kernel by a trap. A program is bound by name as it starts, so the loader and the kernel need not be
+  of one version.
+- **Memory is there once it is touched.** A page belongs to a program, to a program and its copy until one of them writes
+  there, or to a file: whoever has the same part of the same file has the same page. What is asked for beyond what is free
+  is refused where it is asked for, and not where it is touched.
+- **What runs is not written, and what is written does not run.** `openkal.exec` is the only way from one to the other.
+- **A task has a turn of 4 ms** where others wait. One processor is used so far, and what the kernel does is not interrupted.
 
 ## 6. Devices
 
@@ -143,7 +152,8 @@ machine is read only by the version that kept it; a volume by every later one.
 
 ## 8. How it is held to openkal
 
-- openkal's conformance suite decides, in every place. What okal cannot do is an interface that is missing, a property or
+- openkal's conformance suite decides, in every place. In a virtual machine all 557 observations it makes hold
+  (`tools/check-machine.sh`; 556 of it as an image that the loader starts), and 12 concern what is not claimed. What okal cannot do is an interface that is missing, a property or
   an error, and never a third behaviour.
 - The kernel is ordinary C++. Linked with the port of `modules/native` it is an implementation of openkal within one
   program, which its own tests and the suite run on.

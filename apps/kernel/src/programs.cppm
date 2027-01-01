@@ -19,8 +19,8 @@ struct Flat {
     okal::Size table;  // where the kernel writes the address of `entries::table'
 };
 
-// Once, before the first program.
-void prepare();
+// Once, before the first program; with the loader of images, as it is, where there is one.
+void prepare(std::span<const std::byte> loader);
 // What is done for the kernel where no lock is held, in the order it was asked for.
 void later(std::function<void()> what);
 // Begins a program that was prepared; whether it could be.

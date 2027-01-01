@@ -4,6 +4,7 @@ module;
 
 module kernel.space;
 import std;
+import kernel.files;
 import kernel.pages;
 import okal;
 
@@ -135,16 +136,17 @@ void AddressSpace::divide(Size at) {
     --found;
     if (found->first == at || found->second.end <= at)
         return;
-    const Area after = found->second;
+    Area after = found->second;
+    after.at += at - found->first;
     found->second.end = at;
     areas_.emplace(at, after);
 }
 
-const AddressSpace::Area* AddressSpace::area(Size address) const {
+const std::pair<const Size, AddressSpace::Area>* AddressSpace::area(Size address) const {
     auto found = areas_.upper_bound(address);
     if (found == areas_.begin() || (--found)->second.end <= address)
         return nullptr;
-    return &found->second;
+    return &*found;
 }
 
 void AddressSpace::set(Size address, Table& entry, std::byte* page, Rights rights) {
@@ -167,12 +169,18 @@ void AddressSpace::provide(Size begin, Size size, Rights rights) {
         const Size gap_ends = after == areas_.end() ? end : std::min(end, after->first);
         // One with the same rights that ends here goes on.
         const auto before = after == areas_.begin() ? areas_.end() : std::prev(after);
-        if (before != areas_.end() && before->second.end == at && before->second.rights == rights)
+        if (before != areas_.end() && before->second.end == at && before->second.rights == rights &&
+            !before->second.from)
             before->second.end = gap_ends;
         else
-            areas_.emplace(at, Area{gap_ends, rights});
+            areas_.emplace(at, Area{gap_ends, rights, {}});
         at = gap_ends;
     }
+}
+
+void AddressSpace::map(Size begin, Size size, std::shared_ptr<Paged> from, Size at) {
+    withdraw(begin, size);
+    areas_.emplace(begin, Area{begin + size, Rights::write, std::move(from), at});
 }
 
 void AddressSpace::withdraw(Size begin, Size size) {
@@ -203,10 +211,10 @@ void AddressSpace::withdraw(Size begin, Size size) {
 bool AddressSpace::protect(Size begin, Size size, Rights rights) {
     const Size end = begin + size;
     for (Size at = begin; at < end;) {
-        const Area* const found = area(at);
+        const auto* const found = area(at);
         if (!found)
             return false;
-        at = found->end;
+        at = found->second.end;
     }
     divide(begin);
     divide(end);
@@ -223,7 +231,7 @@ bool AddressSpace::protect(Size begin, Size size, Rights rights) {
 }
 
 void AddressSpace::show(Size address, std::byte* page) {
-    areas_.emplace(address, Area{address + kPage, Rights::execute});
+    areas_.emplace(address, Area{address + kPage, Rights::execute, {}});
     Pages::share(page);
     if (Table* const place = entry(address, true))
         set(address, *place, page, Rights::execute);
@@ -231,23 +239,32 @@ void AddressSpace::show(Size address, std::byte* page) {
 
 // The page of an address, as the program may use it; null where it may not, or there is no memory.
 std::byte* AddressSpace::page(Size address, bool writes) {
-    const Area* const found = address < kLimit ? area(address) : nullptr;
-    if (!found || (writes && found->rights != Rights::write))
+    const auto* const found = address < kLimit ? area(address) : nullptr;
+    if (!found || (writes && found->second.rights != Rights::write))
         return nullptr;
+    const Area& area = found->second;
     Table* const place = entry(address, true);
     if (!place)
         return nullptr;
     const Size begin = address / kPage * kPage;
-    if (!arch_pte_valid(*place)) {
-        std::byte* const made = Pages::take();
-        if (made)
-            set(begin, *place, made, found->rights);
-        return made;
-    }
-    std::byte* const there = page_at(*place);
-    if (found->rights != Rights::write)
+    std::byte* there = nullptr;
+    if (arch_pte_valid(*place)) {
+        there = page_at(*place);
+    } else if (!area.from) {
+        there = Pages::take();
+        if (there)
+            set(begin, *place, there, area.rights);
         return there;
-    // A copy's pages are both's until one of them writes there.
+    } else {
+        there = filed(*area.from, area.at + (begin - found->first));
+        if (!there)
+            return nullptr;
+        Pages::share(there);
+        set(begin, *place, there, area.rights == Rights::write ? Rights::read : area.rights);
+    }
+    if (area.rights != Rights::write)
+        return there;
+    // It may be somebody else's as well, until one of them writes there.
     if (!Pages::is_shared(there)) {
         set(begin, *place, there, Rights::write);
         return there;
@@ -264,14 +281,17 @@ std::byte* AddressSpace::page(Size address, bool writes) {
 }
 
 bool AddressSpace::mend(Size address) {
-    const Area* const found = address < kLimit ? area(address) : nullptr;
+    const auto* const found = address < kLimit ? area(address) : nullptr;
     if (!found)
         return false;
+    const Rights rights = found->second.rights;
     // What is there as it is to be was used in a way that it is not for.
     const Table* const place = entry(address, false);
-    if (place && arch_pte_valid(*place) && (found->rights != Rights::write || is_writable(*place)))
+    if (place && arch_pte_valid(*place) && (rights != Rights::write || is_writable(*place)))
         return false;
-    return page(address, found->rights == Rights::write) != nullptr;
+    // One that reads a file's bytes need not have a copy of them: a write comes here again.
+    const bool is_file = found->second.from && !(place && arch_pte_valid(*place));
+    return page(address, rights == Rights::write && !is_file) != nullptr;
 }
 
 bool AddressSpace::read(void* to, Size from, Size size) {
@@ -339,9 +359,9 @@ bool AddressSpace::copy(AddressSpace& other) {
         if (arch_pte_valid(*own))
             return;  // what every program has
         Pages::share(page);
-        const Area* const found = area(address);
+        const auto* const found = area(address);
         const Rights rights =
-            found && found->rights == Rights::execute ? Rights::execute : Rights::read;
+            found && found->second.rights == Rights::execute ? Rights::execute : Rights::read;
         *own = leaf(page, rights);
         other.set(address, theirs, page, rights);
     });

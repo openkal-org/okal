@@ -9,6 +9,7 @@ module;
 module kernel.programs;
 import std;
 import kernel.entries;
+import kernel.files;
 import kernel.pages;
 import kernel.space;
 import okal;
@@ -31,6 +32,11 @@ constexpr Size kPrograms = AddressSpace::kLimit / 2;
 
 constexpr Size whole(Size size) {
     return (size + kPage - 1) / kPage * kPage;
+}
+
+// So much is free, or is once the files' pages are gone that no program has.
+bool is_there_memory(Size size) {
+    return size <= Pages::free() || (let_go_filed() && size <= Pages::free());
 }
 
 AddressSpace* space_of(unsigned program) {
@@ -153,6 +159,12 @@ Word call(const okal::names::Name& name, const void* state) {
     return name.function(a, b, c, d, e, f, g, h, static_cast<Word>(others));
 }
 
+// A page is there now that was not, or not so; with the lock, for it may be a file's.
+bool mend(Size address) {
+    const okal::Outside lock(here()->slot);
+    return own().mend(address) || (let_go_filed() && own().mend(address));
+}
+
 // Goes on with the program until the call that began here returns.
 Word run(void* state) {
     const std::span<const okal::names::Name> names = okal::names::all();
@@ -178,7 +190,7 @@ Word run(void* state) {
                     okal::port::leave();
                 break;
             case ARCH_TRAP_PAGE_FAULT:
-                if (own().mend(why.addr))
+                if (mend(why.addr))
                     break;
                 [[fallthrough]];
             default:
@@ -209,11 +221,50 @@ void start_task(unsigned program, unsigned slot) {
     ++space->tasks;
 }
 
+// What is put into a program's memory as it is: its own file, or the loader, which reads that.
+struct Whole {
+    Size size;
+    std::function<bool(Size at, std::span<std::byte> to)> read;
+};
+
+Whole own_file(unsigned program) {
+    return {okal::control::program_file_size(program), [program](Size at, std::span<std::byte> to) {
+                return okal::control::read_program_file(program, at, to.data(), to.size()) ==
+                       static_cast<Word>(to.size());
+            }};
+}
+
+std::span<const std::byte> g_loader;
+
+Whole loader() {
+    return {g_loader.size(), [](Size at, std::span<std::byte> to) {
+                std::ranges::copy(g_loader.subspan(at, to.size()), to.begin());
+                return true;
+            }};
+}
+
+// An image of openkal for this processor, or several in an archive: more is the loader's to tell.
+bool is_image(unsigned program) {
+    constexpr std::string_view kElf = "\177ELF", kMark("\0OPENKAL", 8), kArchive = "PK\3\4";
+#if defined(__x86_64__)
+    constexpr unsigned char kProcessor = 62;
+#elif defined(__aarch64__)
+    constexpr unsigned char kProcessor = 183;
+#elif defined(__riscv)
+    constexpr unsigned char kProcessor = 243;
+#endif
+    std::array<char, 20> head{};
+    okal::control::read_program_file(program, 0, head.data(), head.size());
+    const std::string_view text(head.data(), head.size());
+    return text.starts_with(kArchive) ||
+           (text.starts_with(kElf) && text.substr(8).starts_with(kMark) &&
+            static_cast<unsigned char>(text[18]) == kProcessor);
+}
+
 // The file, where it is to lie; the error where it cannot be.
-int place(unsigned program, AddressSpace& space, Flat& flat) {
-    using okal::control::read_program_file;
-    const Size size = okal::control::program_file_size(program);
-    if (read_program_file(program, 0, &flat, sizeof flat) != sizeof flat ||
+int place(const Whole& file, AddressSpace& space, Flat& flat) {
+    const Size size = file.size;
+    if (size < sizeof flat || !file.read(0, std::as_writable_bytes(std::span(&flat, 1))) ||
         flat.magic != Flat::kMagic)
         return okal::kNotProgram;
     const auto is_whole = [](Size address) { return address % kPage == 0; };
@@ -226,8 +277,7 @@ int place(unsigned program, AddressSpace& space, Flat& flat) {
     std::array<std::byte, 16384> some;
     for (Size at = flat.base; at < flat.filed; at += some.size()) {
         const Size now = std::min<Size>(some.size(), flat.filed - at);
-        if (read_program_file(program, at - flat.base, some.data(), now) !=
-                static_cast<Word>(now) ||
+        if (!file.read(at - flat.base, std::span(some).first(now)) ||
             !space.write(at, some.data(), now))
             return okal::kNoMemory;
     }
@@ -242,7 +292,7 @@ int place(unsigned program, AddressSpace& space, Flat& flat) {
 int try_begin(unsigned program) {
     auto space = std::make_unique<AddressSpace>();
     Flat flat{};
-    if (const int error = place(program, *space, flat))
+    if (const int error = place(is_image(program) ? loader() : own_file(program), *space, flat))
         return error;
     entries::show(*space);
     const unsigned slot = okal::control::begin(program, flat.base, flat.end, flat.entry, kPrograms);
@@ -289,7 +339,8 @@ void later(std::function<void()> what) {
     kal_task_wake(&g_asked, 1, nullptr);
 }
 
-void prepare() {
+void prepare(std::span<const std::byte> loader) {
+    g_loader = loader;
     if (arch_user_bytes() > sizeof(Runner::State))
         throw std::length_error("a program has more registers here than there is room for");
     base::on_switch(turn_to);
@@ -349,7 +400,7 @@ bool port::load(Size address, std::uint32_t& value) {
 // the program is told of it; whoever asked for less and finds none later is ended.
 bool port::provide(unsigned program, Size begin, Size size) {
     AddressSpace* const space = space_of(program);
-    if (!space || size > kPrograms || begin > kPrograms - size || size > Pages::free())
+    if (!space || size > kPrograms || begin > kPrograms - size || !is_there_memory(size))
         return false;
     if (size)
         space->provide(begin, whole(size));
@@ -359,6 +410,17 @@ bool port::withdraw(unsigned program, Size begin, Size size) {
     AddressSpace* const space = space_of(program);
     if (space && size)
         space->withdraw(begin, whole(size));
+    return true;
+}
+bool port::protect(unsigned program, Size begin, Size size, Rights rights) {
+    AddressSpace* const space = space_of(program);
+    return !size || (space && space->protect(begin, whole(size), rights));
+}
+bool port::map(unsigned program, Size begin, Size size, std::shared_ptr<Paged> from, Size at) {
+    AddressSpace* const space = space_of(program);
+    if (!space || begin % kPage || at % kPage)
+        return false;
+    space->map(begin, whole(size), std::move(from), at);
     return true;
 }
 bool port::memory(Size& all, Size& free) {

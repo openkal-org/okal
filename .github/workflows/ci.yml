@@ -34,5 +34,12 @@ jobs:
           done
           mcpp --version
 
+      - name: Let this user use /dev/kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y -qq cpio > /dev/null
+
       - name: Check
         run: tools/check.sh

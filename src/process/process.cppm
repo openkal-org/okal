@@ -111,6 +111,14 @@ private:
     std::vector<Watcher*> watchers_;
 };
 
+// Memory for what a loader puts together: which parts of it have got their use, and which of those
+// keep it for as long as the program lives.
+struct Executable {
+    Size size = 0;
+    Ranges used;
+    Ranges kept;
+};
+
 // Programs that end together: whoever starts one says which it belongs to, and what it starts
 // belongs to the same.
 struct Unit : Object {
@@ -138,8 +146,10 @@ struct Process : Object {
     std::string image;
     std::string system = "web";
     bool off_network = false;  // it opens no endpoint at an address
-    // The file it is started from, while that is read; and what came of it.
+    // The file it is started from, while that is read, and for its loader after; and what came of
+    // it.
     Ref<Object> file;
+    Ref<Object> image_file;
     std::optional<int> begun;
     Queue begun_queue;
     // Where it begins in memory that is a copy of another program's.
@@ -160,6 +170,7 @@ struct Process : Object {
     Covers covers;
     Word streams[3] = {};
     std::multimap<Size, Ref<Object>> regions;  // files that are mapped, by where they are
+    std::map<Size, Executable> executables;    // by where they are
     std::vector<Ref<Ending>> endings;
 
     // Words of the program that tasks wait at.

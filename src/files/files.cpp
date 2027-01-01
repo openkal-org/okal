@@ -943,8 +943,8 @@ int attenuate(Guard& guard, Word directory, Word rights_at, Word out) {
 
 // --- mapped files --------------------------------------------------------------------------------
 
-// The program's memory has no pages to share with a file, so a region is a copy of the file's
-// bytes. A private one is that and nothing more. The shared regions a program has of one file are
+// A region is a copy of the file's bytes, which the place it is in may make as they are first
+// touched. A private one is that and nothing more. The shared regions a program has of one file are
 // parts of one copy of the whole file, so that each sees at once what is written to another; the
 // file has it when a region is synchronised or released. Two programs cannot have that between
 // them: the second is refused as for a file that cannot be mapped, unless neither writes.
@@ -1029,13 +1029,38 @@ private:
     Size how_;
 };
 
+class FileBytes final : public port::Paged {
+public:
+    explicit FileBytes(Ref<File> file) : file_(std::move(file)) {}
+    std::array<Size, 3> identity() const override {
+        return {file_->identity, file_->changed, file_->contents.size()};
+    }
+    void read(Size at, std::span<std::byte> to) override {
+        const Size size = file_->contents.size();
+        const Size now = at < size ? std::min<Size>(size - at, to.size()) : 0;
+        if (now && file_->contents.read(at, to.first(now)))
+            std::ranges::fill(to.first(now), std::byte{});
+        std::ranges::fill(to.subspan(now), std::byte{});
+    }
+private:
+    Ref<File> file_;
+};
+
+// The file's bytes at addresses of the program's that hold nothing yet.
+int put_at(Process& process, File& file, Size offset, Size size, Size address) {
+    if (port::map(process.number, address, size, std::make_shared<FileBytes>(Ref(&file)), offset))
+        return kOk;
+    const Size there = std::min(size, file.contents.size() - offset);
+    return file.contents.give(offset, there, address);
+}
+
 // Memory with a part of the file in it, and zeros up to the next page.
 Size copied(Process& process, File& file, Size offset, Size length) {
     const Size room = (length + kPage - 1) / kPage * kPage;
     const Size address = memory::take(process, room, kPage, false);
     if (!address)
         return 0;
-    if (!file.contents.give(offset, length, address) &&
+    if (!put_at(process, file, offset, offset % kPage ? length : room, address) &&
         port::clear(address + length, room - length))
         return address;
     memory::give_back(process, address, room);
@@ -1120,6 +1145,18 @@ int map(Guard& guard, Word handle, Size offset, Size length, Size how, Word out)
         return kInvalid;
     process.regions.emplace(address, region);
     return kOk;
+}
+
+int map_at(Guard& guard, Word handle, Size offset, Size size, Size address) {
+    const Ref<OpenFile> opened(file_of(guard, handle));
+    if (!opened)
+        return kInvalid;
+    const Ref<File> file(&opened->file());
+    if (offset > file->contents.size() || size > file->contents.size() - offset)
+        return kInvalid;
+    if (!opened->reads())
+        return kPermission;
+    return put_at(guard.process(), *file, offset, size, address);
 }
 
 int map_sync(Guard& guard, Word region, Size length) {

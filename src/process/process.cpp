@@ -284,6 +284,7 @@ void end_process(Process& process, int status, int terminated) {
     }
     process.started.clear();
     process.regions.clear();
+    process.image_file = {};
     process.handles.remove_all();
     if (terminated == kByItself)
         for (const Ref<Ending>& ending : process.endings)

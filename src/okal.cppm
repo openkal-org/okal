@@ -7,6 +7,7 @@
 export module okal;
 export import :connections;
 export import :events;
+export import :exec;
 export import :files;
 export import :guest;
 export import :port;

@@ -5,6 +5,7 @@ module;
 #include <openkal/datagram.h>
 #include <openkal/env.h>
 #include <openkal/event.h>
+#include <openkal/exec.h>
 #include <openkal/fs.h>
 #include <openkal/map.h>
 #include <openkal/memory.h>
@@ -122,6 +123,16 @@ static_assert(unit::limit_memory == KAL_JOB_LIMIT_MEMORY);
 static_assert(map::write == KAL_MAP_WRITE);
 static_assert(map::shared == KAL_MAP_SHARED);
 static_assert(map::alignment == KAL_MAP_ALIGNMENT);
+static_assert(exec::available == KAL_EXEC_PROP_AVAILABLE);
+static_assert(exec::file == KAL_EXEC_PROP_FILE);
+static_assert(exec::place == KAL_EXEC_PROP_PLACE);
+static_assert(exec::seal_forever == KAL_EXEC_PROP_SEAL_FOREVER);
+static_assert(exec::forever == KAL_EXEC_SEAL_FOREVER);
+static_assert(exec::executes == KAL_EXEC_MAP_EXECUTE);
+static_assert(exec::early == KAL_EXEC_MAP_PREFETCH);
+static_assert(exec::marked == KAL_EXEC_MAP_BTI);
+static_assert(exec::written == KAL_EXEC_MAP_WRITE);
+static_assert(interface::executable == KAL_IFACE_EXEC);
 static_assert(kRegionCommit == KAL_REGION_COMMIT);
 static_assert(interface::task == KAL_IFACE_TASK);
 static_assert(interface::time == KAL_IFACE_TIME);
