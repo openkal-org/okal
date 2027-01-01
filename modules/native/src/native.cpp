@@ -169,8 +169,15 @@ bool port::load(Size address, std::uint32_t& value) {
     value = std::atomic_ref(*reinterpret_cast<std::uint32_t*>(address)).load();
     return true;
 }
-bool port::reach(Size) {
+bool port::provide(unsigned, Size, Size) {
     return true;
+}
+// As in a page, whose memory never shrinks.
+bool port::withdraw(unsigned, Size, Size) {
+    return false;
+}
+bool port::memory(Size&, Size&) {
+    return false;
 }
 
 Size port::monotonic() {

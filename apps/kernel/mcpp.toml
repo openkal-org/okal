@@ -1,0 +1,25 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal-kernel"
+version     = "0.1.0"
+description = "okal as the kernel of a machine: programs in address spaces of their own, over openkal's functions by traps"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+
+[targets.kernel]
+kind = "bin"
+main = "src/main.cpp"
+
+[dependencies]
+mcpplibs.okal = { path = "../.." }
+mcpplibs.okal-names = { path = "../../modules/names" }
+mcpplibs.okal-machine = { path = "../../modules/machine" }
+openarch = { git = "https://github.com/openlifa/openarch", rev = "613b45c2ecad76ead62a52a50e0f8ffb12a69e0c", default-features = false, features = ["backend-x86-64"] }
+
+[build]
+# What a program finds and runs is copied into its memory, so it may use nothing of the kernel's.
+flags = [{ glob = "src/entries.cpp", cxxflags = ["-fno-stack-protector", "-fno-sanitize=all"] }]
+
+[target.'cfg(os = "okal")']
+platform = { path = "../../modules/platform" }

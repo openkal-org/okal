@@ -122,6 +122,7 @@ extern "C" [[noreturn]] void okal_begin(kal_uintptr parameters) {
     machine::begin_memory(parameters);
     machine::begin_arguments(parameters);
     machine::begin_time();
+    machine::begin_random();
     base::begin_tasks();
     base::processor::begin_interrupts();
     static char* nothing[] = {nullptr};

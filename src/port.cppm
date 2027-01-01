@@ -20,8 +20,16 @@ export extern "C++" {
     bool clear(Size to, Size size);
     // The word at an address of it, read as other tasks write it.
     bool load(Size address, std::uint32_t& value);
-    // It reaches this far, or it is made to. False where there is no more.
-    bool reach(Size end);
+
+    // A program's memory may be used here from now on, by it and by the kernel for it. False where
+    // there is no more. What was provided already stays as it is.
+    bool provide(unsigned process, Size begin, Size size);
+    // It is not used here any more. True where nothing of it is left: it reads as zero as it is
+    // provided again.
+    bool withdraw(unsigned process, Size begin, Size size);
+    // How much memory there is for all programs, and how much of it is free. False where each
+    // program has its own, and what is free of that is known here.
+    bool memory(Size& all, Size& free);
 
     // --- time, and what nobody foresees
 

@@ -39,7 +39,8 @@ Size take(Process& process, Size size, Size alignment, bool zeroed) {
     const Size address = process.space.take(size, alignment);
     if (!address)
         return 0;
-    if (!port::reach(address + size) || (zeroed && !clear_left(process, address, size))) {
+    if (!port::provide(process.number, address, size) ||
+        (zeroed && !clear_left(process, address, size))) {
         process.space.give_back(address, size);
         return 0;
     }
@@ -47,8 +48,21 @@ Size take(Process& process, Size size, Size alignment, bool zeroed) {
     return address;
 }
 
-void give_back(Process& process, Size address, Size size) {
+namespace {
+
+// What is not used any more; whether nothing of it is left.
+bool withdraw(Process& process, Size address, Size size) {
     process.backing.remove(address, size);
+    if (!port::withdraw(process.number, address, size))
+        return false;
+    process.backing.cleared(address, size);
+    return true;
+}
+
+}  // namespace
+
+void give_back(Process& process, Size address, Size size) {
+    withdraw(process, address, size);
     process.space.give_back(address, size);
 }
 
@@ -71,11 +85,12 @@ int info(Guard& guard, Word out) {
     std::uint32_t size = 0;
     if (!out || !port::read(&size, as_size(out), sizeof size) || size < kLeast)
         return kInvalid;
-    const Space& space = guard.process().space;
-    MemoryStatus status{.self_size = size,
-                        .present = 0,
-                        .total = space.limit(),
-                        .available = space.limit() - std::min(space.limit(), space.taken())};
+    MemoryStatus status{.self_size = size, .present = 0, .total = 0, .available = 0};
+    if (!port::memory(status.total, status.available)) {
+        const Space& space = guard.process().space;
+        status.total = space.limit();
+        status.available = space.limit() - std::min(space.limit(), space.taken());
+    }
     if (size >= 16)
         status.present |= kTotal;
     if (size >= 24)
@@ -91,7 +106,7 @@ bool whole(Word address, Word size) {
 
 }  // namespace
 
-// Addresses that are only reserved are not reached for: the memory grows as a part is first backed.
+// Addresses that are only reserved have no memory yet: there is some once a part is committed.
 Word reserve(Guard& guard, Word size, Word alignment, Size flags) {
     if (flags & ~kRegionCommit)
         return 0;
@@ -111,14 +126,15 @@ int commit(Guard& guard, Word address, Word size) {
     const Size end = begin + as_size(size);
     if (end > process.space.limit() || end < begin)
         return kInvalid;
-    if (!is_allowed(process, as_size(size)) || !port::reach(end) ||
+    if (!is_allowed(process, as_size(size)) ||
+        !port::provide(process.number, begin, as_size(size)) ||
         !clear_left(process, begin, as_size(size)))
         return kNoMemory;
     process.backing.add(begin, as_size(size));
     return kOk;
 }
 
-// The memory cannot be given back, so what is left is that it reads as zero.
+// Where the memory cannot be given back, what is left is that it reads as zero.
 int decommit(Guard& guard, Word address, Word size) {
     if (!address || !whole(address, size))
         return kInvalid;
@@ -127,8 +143,9 @@ int decommit(Guard& guard, Word address, Word size) {
     const Size end = begin + as_size(size);
     if (end > process.space.limit() || end < begin)
         return kInvalid;
-    process.backing.remove(begin, as_size(size));
-    return clear_left(process, begin, as_size(size)) ? kOk : kNoMemory;
+    return withdraw(process, begin, as_size(size)) || clear_left(process, begin, as_size(size))
+               ? kOk
+               : kNoMemory;
 }
 
 int discard(Word address, Word size) {

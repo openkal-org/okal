@@ -46,6 +46,7 @@ void begin_traps();
 void begin_memory(kal_uintptr parameters);
 void begin_arguments(kal_uintptr parameters);
 void begin_time();
+void begin_random();
 
 // Bytes to the serial port, for what is said before there is a driver and when nothing else works.
 void say(const char* text, kal_uintptr size);

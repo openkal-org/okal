@@ -1,0 +1,16 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal-program"
+version     = "0.1.0"
+description = "openkal for a program of okal: each function asks the kernel, and is found by its name as the program starts"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+provides    = ["mcpp:kernel-abi=openkal"]
+
+[dependencies]
+openkal = "^0.27.0"
+
+[build]
+# What runs before its functions are found may call none of them.
+flags = [{ glob = "src/*.cpp", cxxflags = ["-fno-exceptions", "-fno-rtti", "-fno-stack-protector"] }]

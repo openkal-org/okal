@@ -2,13 +2,13 @@
 namespace   = "mcpplibs"
 name        = "okal-platform"
 version     = "0.1.1"
-description = "How mcpp builds a program that a machine starts with no system below it: okal's base, openkal's C library and C++ run-time"
+description = "How mcpp builds for okal: a kernel that a machine starts with no system below it, and a program that okal puts into memory as it is"
 license     = "Apache-2.0"
 authors     = ["mcpplibs"]
 repo        = "https://github.com/openkal-org/okal"
 
 [platform]
-targets = ["x86_64-okal-musl"]
+targets = ["x86_64-okal-musl", "x86_64-okal-program"]
 
 # No system: the one this platform states is okal's base, in the program itself. The C library takes the
 # implementation the graph provides for a system it does not know.
@@ -28,6 +28,18 @@ march         = "x86-64-v2"
 code-model    = "kernel"
 flags         = ["-mno-red-zone", "-fno-pic", "-U__WINT_TYPE__", "-D__WINT_TYPE__=unsigned", "-D_LIBUNWIND_IS_BAREMETAL=1", "-fasynchronous-unwind-tables", "-ffunction-sections", "-fdata-sections"]
 
+# A program of okal that needs no loader: the loader of all others, or a test. It lies at one address,
+# and its thread-local names are found by a function, as in an image of openkal.
+[[platform.define]]
+triple        = "x86_64-okal-program"
+clang-triple  = "x86_64-unknown-none-elf"
+object-format = "elf"
+data-model    = "lp64"
+execution     = "okal"
+tier          = "preview"
+march         = "x86-64-v2"
+flags         = ["-fno-pic", "-femulated-tls", "-U__WINT_TYPE__", "-D__WINT_TYPE__=unsigned", "-D_LIBUNWIND_IS_BAREMETAL=1", "-fasynchronous-unwind-tables", "-ffunction-sections", "-fdata-sections"]
+
 [[platform.provider]]
 name   = "machine"
 serves = ["x86_64-okal-musl"]
@@ -35,3 +47,11 @@ base   = "none"
 hosted = true
 layers = { "kernel-abi" = { path = "../machine" }, compiler-runtime = "openkal-llvm-runtime@0.23.1", "c++-abi" = "openkal-llvm-runtime@0.23.1", c-abi = { name = "openkal-musl", version = "0.32.3", default-features = false, features = ["posix", "malloc-mallocng"] } }
 link   = { driver = "lld", script = "link/x86_64.ld", flags = ["-static", "-z", "max-page-size=4096", "-z", "norelro", "--gc-sections", "--eh-frame-hdr", "--build-id=none"] }
+
+[[platform.provider]]
+name   = "program"
+serves = ["x86_64-okal-program"]
+base   = "none"
+hosted = true
+layers = { "kernel-abi" = { path = "../program" }, compiler-runtime = "openkal-llvm-runtime@0.23.1", "c++-abi" = "openkal-llvm-runtime@0.23.1", c-abi = { name = "openkal-musl", version = "0.32.3", default-features = false, features = ["posix", "malloc-mallocng"] } }
+link   = { driver = "lld", script = "link/program.ld", flags = ["-static", "-z", "max-page-size=4096", "-z", "norelro", "--gc-sections", "--eh-frame-hdr", "--build-id=none"] }

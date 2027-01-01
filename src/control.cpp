@@ -628,7 +628,8 @@ void run(unsigned slot) {
     if (!task)
         return;
     const Size stack = task->stack + task->stack_size;
-    if (!port::reach(stack))
+    // Whoever began the program does not reach its memory everywhere; any other's stack is there.
+    if (task->is_program && !port::provide(task->process->number, task->stack, task->stack_size))
         return failed(slot, cause::memory);
     if (task->is_program)
         loader::run(stack);

@@ -1,39 +1,11 @@
-// The base's tasks, on one processor: a task runs until it waits, yields or ends. An interrupt is
-// taken only where a program of a user's runs, or nothing does, so what the kernel does is never
-// interrupted.
+// What the parts of the base share of its tasks.
 #pragma once
-#include <openkal/types.h>
+#include <okal/base.h>
 
 namespace base {
 
-struct Task {
-    alignas(16) unsigned char context[128] = {};  // while it does not run; openarch's
-    void* storage = nullptr;                      // its thread-local names
-    unsigned char* stack = nullptr;
-    kal_uintptr stack_size = 0;
-    void (*entry)(void*) = nullptr;
-    void* argument = nullptr;
-    Task* next = nullptr;           // in the list it is in
-    const kal_u32* word = nullptr;  // what it waits at
-    kal_u64 until = ~kal_u64{0};
-    bool is_late = false, is_over = false, is_let_go = false;
-    Task* joins = nullptr;           // who waits for its end
-    void* owner = nullptr;           // whatever a kernel above has for it
-    unsigned char* block = nullptr;  // the thread-local names' memory
-    kal_uintptr block_size = 0;
-};
-
 // Before anything else of a task is used.
 void begin_tasks();
-Task& running();
-Task* start(void (*entry)(void*), void* argument, kal_uintptr stack_size);
-// Nobody waits for its end: it takes itself away.
-void let_go(Task& task);
-[[noreturn]] void end();
-// Others run first, where there are any.
-void yield();
-// Called before another task runs and after, for what a kernel above has to change with it.
-void on_switch(void (*hook)(Task& next));
 
 // A block for thread-local names, in zeroed memory; its address as the compiler uses it.
 void* storage(unsigned char* block);
@@ -44,6 +16,8 @@ namespace processor {
 void begin_interrupts();
 // An interrupt at this moment, at the latest.
 void interrupt_at(kal_u64 nanoseconds);
+// What came while a program ran.
+void taken(const arch_trap_frame& why);
 }  // namespace processor
 
 }  // namespace base

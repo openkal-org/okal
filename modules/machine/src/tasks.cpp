@@ -12,6 +12,8 @@ namespace {
 using base::Task;
 
 constexpr kal_u64 kNever = ~kal_u64{0};
+// So long a task goes on with its program where others could run.
+constexpr kal_u64 kTurn = 4'000'000;
 
 struct List {
     Task* first = nullptr;
@@ -46,6 +48,8 @@ Task* g_running = &g_first;
 Task* g_gone = nullptr;  // its stack was still in use as it ended
 List g_ready, g_waiting;
 void (*g_hook)(Task&) = nullptr;
+kal_u64 g_turn_ends = 0;       // the running task's
+kal_u64 g_interrupt = kNever;  // when the next one is to come, as the processor was told
 
 void free(Task* task) {
     kal_free(task->stack, task->stack_size, 16);
@@ -65,6 +69,19 @@ void wake_late(kal_u64 now) {
     }
 }
 
+kal_u64 first_to_wake() {
+    kal_u64 until = kNever;
+    for (const Task* at = g_waiting.first; at; at = at->next)
+        if (at->until < until)
+            until = at->until;
+    return until;
+}
+
+void interrupt_at(kal_u64 until) {
+    g_interrupt = until;
+    base::processor::interrupt_at(until);
+}
+
 // Runs whoever is first; the running task is in a list, or nowhere if it is over.
 void others() {
     Task* next = nullptr;
@@ -73,13 +90,10 @@ void others() {
             wake_late(kal_time_monotonic());
         if ((next = g_ready.take()))
             break;
-        kal_u64 until = kNever;
-        for (const Task* at = g_waiting.first; at; at = at->next)
-            if (at->until < until)
-                until = at->until;
-        base::processor::interrupt_at(until);
+        interrupt_at(first_to_wake());
         arch_cpu_rest();
     }
+    g_turn_ends = kal_time_monotonic() + kTurn;
     if (next == g_running)
         return;
     Task& from = *g_running;
@@ -109,6 +123,21 @@ base::Task& base::running() {
 }
 void base::on_switch(void (*hook)(Task&)) {
     g_hook = hook;
+}
+
+void base::before_program() {
+    const kal_u64 now = kal_time_monotonic(), wakes = first_to_wake();
+    const kal_u64 until = g_ready.first && g_turn_ends < wakes ? g_turn_ends : wakes;
+    // One that comes too early costs little, and to tell the processor costs more than a call does.
+    if (g_interrupt <= now || g_interrupt > until)
+        interrupt_at(until);
+}
+
+void base::interrupted(const arch_trap_frame& why) {
+    processor::taken(why);
+    wake_late(kal_time_monotonic());
+    if (g_ready.first)
+        yield();
 }
 
 // Where a task begins, on its own stack.

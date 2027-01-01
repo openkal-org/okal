@@ -12,6 +12,7 @@ namespace {
 constexpr unsigned kMost = 64;
 const char* g_words[kMost];
 unsigned g_sizes[kMost], g_count;
+base::Brought g_brought;
 
 struct [[gnu::packed]] Memory {
     kal_u64 begin, size;
@@ -29,7 +30,13 @@ kal_intptr given(const char* text, kal_uintptr size, char* to, kal_uintptr room)
 void machine::begin_memory(kal_uintptr parameters) {
     constexpr kal_uintptr kCount = 0x1e8, kMap = 0x2d0, kMapped = 1ull << 32;
     constexpr unsigned kUsable = 1;
+    constexpr kal_uintptr kFilesAt = 0x218, kFilesSize = 0x21c, kUnit = 4096;
     const auto kernel_end = reinterpret_cast<kal_uintptr>(__okal_end);
+    // What was brought lies in one of the ranges, and stays.
+    const kal_uintptr files = *at<const unsigned>(parameters + kFilesAt),
+                      files_end = files + *at<const unsigned>(parameters + kFilesSize);
+    if (files)
+        g_brought = {at(files), files_end - files};
     const auto* const map = at<const Memory>(parameters + kMap);
     for (unsigned number = 0; number < *at(parameters + kCount); ++number) {
         kal_uintptr begin = map[number].begin, end = begin + map[number].size;
@@ -40,9 +47,23 @@ void machine::begin_memory(kal_uintptr parameters) {
             begin = kernel_end;
         if (end > kMapped)
             end = kMapped;
+        if (files && files >= begin && files_end <= end) {
+            base::add_memory(kDirect + begin, kDirect + (files & ~(kUnit - 1)));
+            begin = files_end;
+        }
         if (begin < end)
             base::add_memory(kDirect + begin, kDirect + end);
     }
+}
+
+base::Brought base::brought() {
+    return g_brought;
+}
+unsigned char* base::at_physical(kal_u64 address) {
+    return machine::at(address);
+}
+kal_u64 base::physical(const void* at) {
+    return reinterpret_cast<kal_uintptr>(at) - machine::kDirect;
 }
 
 void machine::begin_arguments(kal_uintptr parameters) {

@@ -57,6 +57,7 @@ void machine::begin_traps() {
     if (arch_user_processor_bytes() > sizeof processor)
         failed();
     arch_user_enable(processor);
+    arch_pte_install_memory_attributes();
 }
 
 void machine::on_interrupt(unsigned number, void (*handler)()) {
@@ -87,6 +88,11 @@ void begin_interrupts() {
         asm volatile("pause");
     g_each_second = (kMost - controller(kNow)) * (kSecond / kWhile);
     controller(kTimerEntry) = kTimer;
+}
+
+void taken(const arch_trap_frame& why) {
+    arch_trap_frame frame = why;
+    ::taken(&frame);
 }
 
 void interrupt_at(kal_u64 nanoseconds) {
