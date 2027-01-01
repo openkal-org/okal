@@ -10,7 +10,8 @@ kal_u64 kal_version(void) {
     return KAL_VERSION;
 }
 kal_u64 kal_interfaces(void) {
-    return KAL_IFACE_ABORT | KAL_IFACE_STREAM | KAL_IFACE_MEMORY | KAL_IFACE_ENV | KAL_IFACE_TIME;
+    return KAL_IFACE_ABORT | KAL_IFACE_STREAM | KAL_IFACE_MEMORY | KAL_IFACE_ENV | KAL_IFACE_TIME |
+           KAL_IFACE_TASK;
 }
 kal_uintptr kal_props(kal_u64 interface) {
     return interface == KAL_IFACE_TIME ? KAL_TIME_PROP_SLEEP_PRECISE : 0;

@@ -5,6 +5,7 @@
 // boot parameters' address in rsi. The kernel is linked for the top of the addresses, so the first
 // thing is to have it there. All memory is at `kDirect' as well, where the kernel finds what has
 // only a physical address.
+#include "../tasks.h"
 #include "machine.h"
 
 asm(R"(
@@ -52,6 +53,12 @@ okal_entry:
     inc %ecx
     cmp $2048, %ecx
     jne 1b
+    # The last of them holds registers of devices, which nothing keeps a copy of.
+    mov $1536, %ecx
+4:  orq $0x18, (%rdx, %rcx, 8)
+    inc %ecx
+    cmp $2048, %ecx
+    jne 4b
     lea 3(%rdx), %rax
     xor %ecx, %ecx
 2:  mov %rax, 0x1000(%rdi, %rcx, 8)
@@ -95,6 +102,7 @@ okal_entry:
 okal_tables:
     .skip 0x7000
     .balign 16
+    .globl okal_stack
 okal_stack:
     .skip 0x40000
     .globl okal_stack_end
@@ -106,40 +114,16 @@ int main(int, char**, char**);
 extern "C" {
 [[gnu::weak]] int __libc_start_main(int (*)(int, char**, char**), int, char**, void (*)(),
                                     void (*)(), void (*)());
-extern const unsigned char __tls_start[], __tls_filesz[], __tls_memsz[];
 void* __dso_handle = &__dso_handle;
 }
 
-namespace {
-
-// What the compiler's thread-local names are relative to: the block lies below the address in fs,
-// where that address is itself.
-void begin_thread_storage() {
-    const auto filed = reinterpret_cast<kal_uintptr>(__tls_filesz),
-               size = reinterpret_cast<kal_uintptr>(__tls_memsz);
-    constexpr kal_uintptr kAlign = 64, kOwn = 64;
-    const kal_uintptr below = (size + kAlign - 1) & ~(kAlign - 1);
-    auto* const block = static_cast<unsigned char*>(kal_alloc(below + kOwn, kAlign));
-    if (!block)
-        kal_abort("okal: no memory for the first thread", 36);
-    for (kal_uintptr at = 0; at < below + kOwn; ++at)
-        block[at] = 0;
-    for (kal_uintptr at = 0; at < filed; ++at)
-        block[below - size + at] = __tls_start[at];
-    auto* const self = reinterpret_cast<kal_uintptr*>(block + below);
-    *self = reinterpret_cast<kal_uintptr>(self);
-    constexpr unsigned kFsBase = 0xc0000100;
-    machine::write_register(kFsBase, *self);
-}
-
-}  // namespace
-
 extern "C" [[noreturn]] void okal_begin(kal_uintptr parameters) {
-    machine::begin_faults();
+    machine::begin_gates();
     machine::begin_memory(parameters);
     machine::begin_arguments(parameters);
     machine::begin_time();
-    begin_thread_storage();
+    base::begin_tasks();
+    base::processor::begin_interrupts();
     static char* nothing[] = {nullptr};
     if (__libc_start_main)
         __libc_start_main(main, 0, nothing, nullptr, nullptr, nullptr);

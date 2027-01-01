@@ -35,8 +35,19 @@ inline kal_u64 counter() {
     return static_cast<kal_u64>(high) << 32 | low;
 }
 
+// The counter at a time of openkal's monotonic clock.
+kal_u64 ticks_at(kal_u64 nanoseconds);
+
+// What an interrupt found in the registers, and what it leaves in them.
+struct Registers {
+    kal_u64 r15, r14, r13, r12, r11, r10, r9, r8, rbp, rdi, rsi, rdx, rcx, rbx, rax;
+    kal_u64 number, error, rip, cs, flags, rsp, ss;
+};
+// What is done at an interrupt of this number, from 33 on.
+void on_interrupt(unsigned number, void (*handler)());
+
 // Each begins with what the loader said, which lies at this address.
-void begin_faults();
+void begin_gates();
 void begin_memory(kal_uintptr parameters);
 void begin_arguments(kal_uintptr parameters);
 void begin_time();

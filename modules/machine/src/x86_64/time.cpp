@@ -44,6 +44,11 @@ void machine::begin_time() {
              kSecond;
 }
 
+kal_u64 machine::ticks_at(kal_u64 nanoseconds) {
+    return g_first + nanoseconds / kSecond * g_each_second +
+           nanoseconds % kSecond * g_each_second / kSecond;
+}
+
 extern "C" {
 
 kal_duration kal_time_monotonic(void) {
@@ -55,11 +60,6 @@ kal_duration kal_time_wall(void) {
 }
 kal_duration kal_time_monotonic_granularity(void) {
     return 1;
-}
-void kal_time_sleep(kal_duration nanoseconds) {
-    const kal_duration until = kal_time_monotonic() + nanoseconds;
-    while (kal_time_monotonic() < until)
-        asm volatile("pause");
 }
 
 }  // extern "C"

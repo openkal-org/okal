@@ -9,7 +9,7 @@ repo        = "https://github.com/openkal-org/okal"
 provides    = ["mcpp:kernel-abi=openkal"]
 
 [kernel-abi]
-provides-interfaces = ["openkal.abort", "openkal.env", "openkal.memory", "openkal.stream", "openkal.time"]
+provides-interfaces = ["openkal.abort", "openkal.env", "openkal.memory", "openkal.stream", "openkal.task", "openkal.time"]
 
 [dependencies]
 openkal = "^0.27.0"
