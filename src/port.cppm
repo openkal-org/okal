@@ -72,6 +72,16 @@ export extern "C++" {
     // Waits while the kernel's word holds what is expected, for so many nanoseconds or without end.
     void wait(std::uint32_t& word, std::uint32_t expected, Size nanoseconds);
     void wake(std::uint32_t& word, unsigned count);
+    // The calling task waits for the kernel's lock, which whoever has this slot holds: it is to go
+    // on no later than this one would.
+    void hasten(unsigned slot);
+    // The lock was given back, and those that waited for it go first where they would have.
+    void relax();
+
+    // How many claims on the processor a task can choose from: the first is the usual one, and each
+    // further one is less. One where all tasks have the same.
+    unsigned claims();
+    void claim(unsigned which);
 
     // Calls the program's function at an address; what it returns. Not to be called with the lock
     // held.

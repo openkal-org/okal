@@ -68,8 +68,10 @@ AddressSpace::AddressSpace(Table* root) : root_(root) {
 AddressSpace::~AddressSpace() {
     if (is_used())
         use_none();
-    each(root_, arch::space_levels() - 1, 0,
-         [](Size, Table& entry) { Pages::let_go(page_at(entry)); });
+    each(root_, arch::space_levels() - 1, 0, [](Size, Table& entry) {
+        Pages::let_go(page_at(entry));
+        base::give_way();
+    });
     drop(root_, arch::space_levels() - 1);
 }
 
@@ -204,6 +206,7 @@ void AddressSpace::withdraw(Size begin, Size size) {
             if (is_used())
                 arch::forget(address);
             Pages::let_go(page);
+            base::give_way();
         }
         at = areas_.erase(at);
     }
@@ -307,6 +310,7 @@ bool AddressSpace::read(void* to, Size from, Size size) {
             return false;
         std::memcpy(bytes, found + from % kPage, now);
         from += now, bytes += now;
+        base::give_way();
     }
     return true;
 }
@@ -323,6 +327,7 @@ bool AddressSpace::write(Size to, const void* from, Size size) {
             return false;
         std::memcpy(found + to % kPage, bytes, now);
         to += now, bytes += now;
+        base::give_way();
     }
     return true;
 }
@@ -338,6 +343,7 @@ bool AddressSpace::clear(Size to, Size size) {
             return false;
         std::memset(found + to % kPage, 0, now);
         to += now;
+        base::give_way();
     }
     return true;
 }
@@ -365,6 +371,7 @@ bool AddressSpace::copy(AddressSpace& other) {
             found && found->second.rights == Rights::execute ? Rights::execute : Rights::read;
         *own = leaf(page, rights);
         other.set(address, theirs, page, rights);
+        base::give_way();
     });
     return is_done;
 }

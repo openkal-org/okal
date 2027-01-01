@@ -72,6 +72,13 @@ void Guard::close() {
     everything().lock.acquire(running()->slot);
 }
 
+void Guard::share() {
+    if (everything().lock.is_awaited()) {
+        open();
+        close();
+    }
+}
+
 Outside::Outside(unsigned who) : who_(who) {
     everything().lock.acquire(who);
 }

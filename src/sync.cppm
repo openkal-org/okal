@@ -25,6 +25,9 @@ public:
         port::wake(word_, std::numeric_limits<unsigned>::max());
     }
     void release(unsigned who);
+    bool is_awaited() {
+        return std::atomic_ref(word_).load() & kAwaited;
+    }
     // Whether this worker has it.
     static bool is_mine();
     // Whoever has this slot takes nothing any more, and what it holds is let go.

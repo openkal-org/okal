@@ -227,6 +227,7 @@ inline constexpr Size secret = at(19);
 inline constexpr Size event = at(21);
 
 inline constexpr Size task_properties = at(0) | at(1) | at(2) | at(3);
+inline constexpr Size priorities = at(4);  // only where tasks have different claims
 inline constexpr Size time_properties = at(0);
 // The handles are held by both.
 inline constexpr Size space_properties = at(0);

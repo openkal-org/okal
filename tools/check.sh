@@ -21,8 +21,7 @@ if wants format; then
   if git ls-files '*.h' '*.hpp' | grep .; then exit 1; fi
 fi
 if wants native; then
-  mcpp test
-  (cd apps/run && mcpp test)
+  for package in . platform/tasks apps/run; do (cd "$package" && mcpp test); done
 fi
 if wants machine; then
   OKAL_LOADER=$(built apps/loader loader x86_64-okal-loader)

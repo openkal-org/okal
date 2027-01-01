@@ -225,6 +225,12 @@ void port::wait(std::uint32_t& word, std::uint32_t expected, Size nanoseconds) {
     ::syscall(SYS_futex, &word, FUTEX_WAIT_PRIVATE, expected, bounded ? &limit : nullptr, nullptr,
               0);
 }
+void port::hasten(unsigned) {}
+unsigned port::claims() {
+    return 1;
+}
+void port::claim(unsigned) {}
+void port::relax() {}
 void port::wake(std::uint32_t& word, unsigned count) {
     ::syscall(SYS_futex, &word, FUTEX_WAKE_PRIVATE,
               static_cast<int>(std::min<unsigned>(count, std::numeric_limits<int>::max())), nullptr,

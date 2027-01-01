@@ -3,24 +3,24 @@
 export module okal.base;
 import mcpplibs.openarch;
 import openkal.types;
+import okal.tasks;
 
 export namespace base {
 
-// The base's tasks, on one processor: a task runs until it waits, yields or ends. An interrupt is
-// taken only where a program of a user's runs, or nothing does, so what the kernel does is never
-// interrupted.
-struct Task {
+using Claim = okal::tasks::Claim;
+
+// The base's tasks, on one processor: a task runs until it waits, or somebody is due before it
+// (okal.tasks). An interrupt is taken only where a program of a user's runs, or nothing does, or
+// the kernel gives way (`give_way'), so nothing else of what the kernel does is interrupted.
+struct Task : okal::tasks::Entry {
     arch::context context = {};  // while it does not run
     void* storage = nullptr;     // its thread-local names
     unsigned char* stack = nullptr;
     kal_uintptr stack_size = 0;
     void (*entry)(void*) = nullptr;
     void* argument = nullptr;
-    Task* next = nullptr;           // in the list it is in
-    const kal_u32* word = nullptr;  // what it waits at
-    kal_u64 until = ~kal_u64{0};
-    bool is_late = false, is_over = false, is_let_go = false;
-    Task* joins = nullptr;           // who waits for its end
+    bool is_over = false, is_let_go = false;
+    kal_u32 ended = 0;               // a word for whoever waits for its end
     void* owner = nullptr;           // whatever a kernel above has for it
     unsigned char* block = nullptr;  // the thread-local names' memory
     kal_uintptr block_size = 0;
@@ -36,12 +36,22 @@ void let_go(Task& task);
 [[noreturn]] void end();
 // Others run first, where there are any.
 void yield();
+// In the midst of long work, where whatever the kernel has is as it is to be: an interrupt that
+// came is taken, and whoever is due before this task runs first.
+void give_way();
+// The running task waits for what that one has, which is due no later than itself from now on.
+void hasten(Task& task);
+// It gave back what others waited for: it is due when it would have been, and they go first where
+// they are due before it.
+void relax();
+// What the running task claims of the processor.
+void claim(Claim claim);
 // Called before another task runs, for what a kernel above has to change with it.
 void on_switch(void (*hook)(Task& next));
-// Before a task goes on with a program of a user's: an interrupt ends its turn where others wait
-// for one, and comes as the first of those that wait for a time is to go on.
+// Before a task goes on with a program of a user's: an interrupt ends its turn where others are
+// ready, and comes as the first of those that wait for a time is to go on.
 void before_program();
-// What a program was interrupted by is dealt with, and the others have their turn.
+// What a program was interrupted by is dealt with, and whoever is due before it runs first.
 void interrupted(const arch::trap_frame& why);
 
 // What the loader brought with the kernel (Linux's initial files), or nothing.

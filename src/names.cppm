@@ -101,7 +101,7 @@ Size properties(Size of) {
         case interface::executable:
             return exec::properties();
         case interface::task:
-            return interface::task_properties;
+            return interface::task_properties | (port::claims() > 1 ? interface::priorities : 0);
         case interface::time:
             return interface::time_properties;
         case interface::process:

@@ -233,6 +233,9 @@ public:
 
     void open();
     void close();
+    // In the midst of long work, where all is as it is to be: those that wait for the lock have it
+    // first. What was looked at before may be another then.
+    void share();
 };
 
 // What the keeper's worker holds the lock as, and the store's; each is one worker, and the only

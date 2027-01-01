@@ -36,6 +36,7 @@ void Lock::acquire(unsigned who, const std::function<void()>& meanwhile) {
             continue;
         if (meanwhile)
             meanwhile();
+        port::hasten(seen & ~kAwaited);
         port::wait(word_, seen | kAwaited, kLookAgain);
     }
 }
@@ -47,8 +48,10 @@ void Lock::release(unsigned who) {
     while ((seen & ~kAwaited) == who) {
         if (!held.compare_exchange_strong(seen, 0))
             continue;
-        if (seen & kAwaited)
+        if (seen & kAwaited) {
             port::wake(word_, 1);
+            port::relax();
+        }
         return;
     }
 }

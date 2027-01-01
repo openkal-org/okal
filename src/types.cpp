@@ -156,6 +156,9 @@ static_assert(interface::event == KAL_IFACE_EVENT);
 static_assert(interface::task_properties ==
               (KAL_TASK_PROP_PREEMPTIVE | KAL_TASK_PROP_PARALLEL | KAL_TASK_PROP_WAIT_TIMEOUT |
                KAL_TASK_PROP_THREAD_LOCAL));
+static_assert(interface::priorities == KAL_TASK_PROP_PRIORITY);
+static_assert(KAL_TASK_PRIORITY_DEFAULT == 0 && KAL_TASK_PRIORITY_LOW == 1 &&
+              KAL_TASK_PRIORITY_BACKGROUND == 2);
 static_assert(interface::time_properties == KAL_TIME_PROP_WALL_AVAILABLE);
 static_assert(interface::process_properties ==
               (KAL_PROCESS_PROP_TERMINATE | KAL_PROCESS_PROP_STREAM_PASSING |

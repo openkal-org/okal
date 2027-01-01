@@ -77,7 +77,12 @@ Size current_task() {
 }
 int set_priority(Size priority) {
     constexpr Size kBackground = 2;
-    return priority <= kBackground ? kNotSupported : kInvalid;
+    if (priority > kBackground)
+        return kInvalid;
+    if (priority >= port::claims())
+        return kNotSupported;
+    port::claim(static_cast<unsigned>(priority));
+    return kOk;
 }
 
 // --- a loader's

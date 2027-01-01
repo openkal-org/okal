@@ -82,6 +82,12 @@ arch::user_register argument(int which) {
                                             which);
 }
 
+// Those that have a slot of the kernel's.
+std::array<base::Task*, okal::kTasks + 1>& in_slots() {
+    static std::array<base::Task*, okal::kTasks + 1> all{};
+    return all;
+}
+
 Runner* here() {
     return static_cast<Runner*>(base::running().owner);
 }
@@ -106,13 +112,15 @@ void forget(unsigned program) {
     if (!space || !space->over || space->tasks)
         return;
     AddressSpace::use_none();
-    spaces().erase(program);
+    // Others run while it goes, and nobody finds it any more.
+    spaces().extract(program);
     okal::control::forget(program);
 }
 
 [[noreturn]] void end_here() {
     Runner* const runner = here();
     const unsigned program = runner->program;
+    in_slots()[runner->slot] = nullptr;
     --runner->space->tasks;
     base::running().owner = nullptr;
     delete runner;
@@ -269,6 +277,7 @@ Ready ready(unsigned program, AddressSpace& space) {
 void start(Ready task, unsigned slot) {
     auto& runner = *static_cast<Runner*>(task->argument);
     runner.slot = slot;
+    in_slots()[slot] = task.get();
     ++runner.space->tasks;
     base::start(*task);
     base::let_go(*task.release());
@@ -363,7 +372,14 @@ void begin_copy(unsigned program, unsigned from) {
     auto space = AddressSpace::make();
     Ready task = space ? ready(program, *space) : Ready();
     AddressSpace* const original = space_of(from);
-    if (!original || !task || !space->copy(*original))
+    if (!original || !task)
+        return okal::control::refused(program, okal::kNoMemory);
+    // Others run meanwhile, and the original is there to the end of it.
+    ++original->tasks;
+    const bool is_copied = space->copy(*original);
+    --original->tasks;
+    forget(from);
+    if (!is_copied)
         return okal::control::refused(program, okal::kNoMemory);
     const unsigned slot = okal::control::begin_copy(program);
     if (!slot)
@@ -401,6 +417,7 @@ void prepare(std::span<const std::byte> loader) {
     if (arch::user_bytes() > sizeof(Runner::State))
         heap::fail();
     base::on_switch(turn_to);
+    in_slots()[okal::kPage] = &base::running();
     entries::begin();
 }
 
@@ -511,6 +528,21 @@ void port::wait(std::uint32_t& word, std::uint32_t expected, Size nanoseconds) {
 }
 void port::wake(std::uint32_t& word, unsigned count) {
     kal_task_wake(&word, count, nullptr);
+}
+void port::hasten(unsigned slot) {
+    if (base::Task* const task = in_slots()[slot])
+        base::hasten(*task);
+}
+unsigned port::claims() {
+    return 3;
+}
+void port::claim(unsigned which) {
+    constexpr base::Claim kClaims[] = {base::Claim::usual, base::Claim::low,
+                                       base::Claim::background};
+    base::claim(kClaims[which]);
+}
+void port::relax() {
+    base::relax();
 }
 
 Word port::enter(Size address, Word first, Word second, Size stack) {

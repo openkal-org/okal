@@ -75,7 +75,11 @@ kal_stream kal_stderr(void) {
 kal_intptr kal_stream_write(kal_stream stream, const void* from, kal_uintptr size) {
     if (stream.h != kOut && stream.h != kError)
         return -kal_err_invalid;
-    machine::say(static_cast<const char*>(from), size);
+    // Each letter takes a while there.
+    for (kal_uintptr at = 0; at < size; ++at) {
+        machine::say(static_cast<const char*>(from) + at, 1);
+        base::give_way();
+    }
     return static_cast<kal_intptr>(size);
 }
 

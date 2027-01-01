@@ -10,102 +10,48 @@ import :tasks;
 namespace {
 
 using base::Task;
-
-constexpr kal_u64 kNever = ~kal_u64{0};
-// So long a task goes on with its program where others could run.
-constexpr kal_u64 kTurn = 4'000'000;
-
-struct List {
-    Task* first = nullptr;
-    Task* last = nullptr;
-
-    void add(Task& task) {
-        task.next = nullptr;
-        (last ? last->next : first) = &task;
-        last = &task;
-    }
-    Task* take() {
-        Task* const task = first;
-        if (task && !(first = task->next))
-            last = nullptr;
-        return task;
-    }
-    void remove(Task& task) {
-        Task* before = nullptr;
-        for (Task* at = first; at; before = at, at = at->next) {
-            if (at != &task)
-                continue;
-            (before ? before->next : first) = at->next;
-            if (last == at)
-                last = before;
-            return;
-        }
-    }
-};
+using okal::tasks::kNever;
+using okal::tasks::Time;
 
 Task g_first;
-Task* g_running = &g_first;
 Task* g_gone = nullptr;  // its stack was still in use as it ended
-List g_ready, g_waiting;
 void (*g_hook)(Task&) = nullptr;
-kal_u64 g_turn_ends = 0;       // the running task's
-kal_u64 g_interrupt = kNever;  // when the next one is to come, as the processor was told
 
 void free(Task* task) {
     base::scatter(task->stack, task->stack_size);
     kal_free(task->block, task->block_size, 64);
     kal_free(task, sizeof(Task), alignof(Task));
 }
-
-void wake_late(kal_u64 now) {
-    for (Task* at = g_waiting.first; at;) {
-        Task* const next = at->next;
-        if (at->until <= now) {
-            g_waiting.remove(*at);
-            at->is_late = true;
-            g_ready.add(*at);
-        }
-        at = next;
-    }
-}
-
-kal_u64 first_to_wake() {
-    kal_u64 until = kNever;
-    for (const Task* at = g_waiting.first; at; at = at->next)
-        if (at->until < until)
-            until = at->until;
-    return until;
-}
-
-void interrupt_at(kal_u64 until) {
-    g_interrupt = until;
-    base::processor::interrupt_at(until);
-}
-
-// Runs whoever is first; the running task is in a list, or nowhere if it is over.
-void others() {
-    Task* next = nullptr;
-    for (;;) {
-        if (g_waiting.first)
-            wake_late(kal_time_monotonic());
-        if ((next = g_ready.take()))
-            break;
-        interrupt_at(first_to_wake());
-        arch::rest();
-    }
-    g_turn_ends = kal_time_monotonic() + kTurn;
-    if (next == g_running)
-        return;
-    Task& from = *g_running;
-    g_running = next;
-    if (g_hook)
-        g_hook(*next);
-    arch::set_tls(next->storage);
-    arch::context_switch(from.context, next->context);
-    // Here the task that left goes on, and whoever ran before it may be over.
+void free_gone() {
     if (g_gone)
         free(g_gone), g_gone = nullptr;
 }
+
+struct Machine {
+    // The kernel takes interrupts only where it asks for them.
+    struct Quiet {
+        constexpr Quiet() {}
+    };
+    static Time now() {
+        return kal_time_monotonic();
+    }
+    static void interrupt_at(Time until) {
+        base::processor::interrupt_at(until);
+    }
+    static void rest() {
+        arch::rest();
+    }
+    static void turn_to(Task& from, Task& to) {
+        if (g_hook)
+            g_hook(to);
+        arch::set_tls(to.storage);
+        arch::context_switch(from.context, to.context);
+        // Here the task that left goes on, and whoever ran before it may be over.
+        free_gone();
+    }
+};
+constexpr unsigned kLines = 64;
+constinit okal::tasks::Scheduler<Machine, Task, kLines> g_tasks(g_first);
 
 }  // namespace
 
@@ -119,32 +65,42 @@ void base::begin_tasks() {
 }
 
 base::Task& base::running() {
-    return *g_running;
+    return g_tasks.running();
 }
 void base::on_switch(void (*hook)(Task&)) {
     g_hook = hook;
 }
 
 void base::before_program() {
-    const kal_u64 now = kal_time_monotonic(), wakes = first_to_wake();
-    const kal_u64 until = g_ready.first && g_turn_ends < wakes ? g_turn_ends : wakes;
-    // One that comes too early costs little, and to tell the processor costs more than a call does.
-    if (g_interrupt <= now || g_interrupt > until)
-        interrupt_at(until);
+    g_tasks.go_on();
 }
-
 void base::interrupted(const arch::trap_frame& why) {
     processor::taken(why);
-    wake_late(kal_time_monotonic());
-    if (g_ready.first)
-        yield();
+    g_tasks.give_way();
+}
+void base::give_way() {
+    arch::take_interrupts();
+    if (processor::was_interrupted() || g_tasks.has_woken())
+        g_tasks.give_way();
+}
+void base::yield() {
+    g_tasks.yield();
+}
+void base::hasten(Task& task) {
+    g_tasks.hasten(task);
+}
+void base::relax() {
+    g_tasks.relax();
+}
+void base::claim(Claim claim) {
+    g_tasks.claim(claim);
 }
 
 // Where a task begins, on its own stack.
 [[noreturn]] static void begins(void*) {
-    if (g_gone)
-        free(g_gone), g_gone = nullptr;
-    g_running->entry(g_running->argument);
+    free_gone();
+    Task& task = base::running();
+    task.entry(task.argument);
     base::end();
 }
 
@@ -169,7 +125,7 @@ base::Task* base::make(void (*entry)(void*), void* argument, kal_uintptr stack_s
     return task;
 }
 void base::start(Task& task) {
-    g_ready.add(task);
+    g_tasks.start(task);
 }
 void base::drop(Task& task) {
     free(&task);
@@ -183,19 +139,14 @@ void base::let_go(Task& task) {
 }
 
 void base::end() {
-    Task& task = *g_running;
+    Task& task = running();
     task.is_over = true;
-    if (task.joins)
-        g_ready.add(*task.joins);
+    task.ended = 1;
+    g_tasks.wake(&task.ended, 1);
     if (task.is_let_go)
         g_gone = &task;
-    others();
+    g_tasks.stop();
     __builtin_unreachable();
-}
-
-void base::yield() {
-    g_ready.add(*g_running);
-    others();
 }
 
 extern "C" {
@@ -217,12 +168,10 @@ int kal_task_start_sized(void (*entry)(void*), void* argument, kal_uintptr stack
 }
 int kal_task_join(kal_task handle) {
     auto* const task = reinterpret_cast<Task*>(handle.h);
-    if (!task || task == g_running)
+    if (!task || task == &g_tasks.running())
         return kal_err_invalid;
-    if (!task->is_over) {
-        task->joins = g_running;
-        others();
-    }
+    while (!task->is_over)
+        g_tasks.wait(&task->ended, 0, kNever);
     free(task);
     return kal_ok;
 }
@@ -230,16 +179,16 @@ void kal_task_yield(void) {
     base::yield();
 }
 kal_uintptr kal_task_current(void) {
-    return reinterpret_cast<kal_uintptr>(g_running);
+    return reinterpret_cast<kal_uintptr>(&g_tasks.running());
 }
 int kal_task_stack(void** begin, kal_uintptr* size) {
     if (!begin || !size)
         return kal_err_invalid;
     extern unsigned char okal_stack[], okal_stack_end[];
-    const bool is_first = g_running == &g_first;
-    *begin = is_first ? okal_stack : g_running->stack;
-    *size =
-        is_first ? static_cast<kal_uintptr>(okal_stack_end - okal_stack) : g_running->stack_size;
+    const Task& task = g_tasks.running();
+    const bool is_first = &task == &g_first;
+    *begin = is_first ? okal_stack : task.stack;
+    *size = is_first ? static_cast<kal_uintptr>(okal_stack_end - okal_stack) : task.stack_size;
     return kal_ok;
 }
 kal_uintptr kal_task_parallelism(void) {
@@ -249,37 +198,25 @@ kal_uintptr kal_task_cores(void) {
     return 1;
 }
 int kal_task_set_priority(kal_uintptr priority) {
-    return priority <= 2 ? kal_err_not_supported : kal_err_invalid;
+    constexpr base::Claim kClaims[] = {base::Claim::usual, base::Claim::low,
+                                       base::Claim::background};
+    if (priority >= sizeof kClaims / sizeof *kClaims)
+        return kal_err_invalid;
+    base::claim(kClaims[priority]);
+    return kal_ok;
 }
 
 int kal_task_wait(const kal_u32* word, kal_u32 expected, kal_duration nanoseconds) {
     if (!word || reinterpret_cast<kal_uintptr>(word) % sizeof *word)
         return kal_err_invalid;
-    if (*const_cast<const volatile kal_u32*>(word) != expected)
-        return kal_ok;
-    Task& task = *g_running;
-    const kal_u64 now = kal_time_monotonic();
-    task.word = word;
-    task.until = nanoseconds && nanoseconds < kNever - now ? now + nanoseconds : kNever;
-    task.is_late = false;
-    g_waiting.add(task);
-    others();
-    task.word = nullptr;
-    return task.is_late ? kal_err_again : kal_ok;
+    const Time now = kal_time_monotonic();
+    const Time until = nanoseconds && nanoseconds < kNever - now ? now + nanoseconds : kNever;
+    return g_tasks.wait(word, expected, until) ? kal_ok : kal_err_again;
 }
 int kal_task_wake(const kal_u32* word, kal_uintptr count, kal_uintptr* woken) {
     if (!word || reinterpret_cast<kal_uintptr>(word) % sizeof *word)
         return kal_err_invalid;
-    kal_uintptr number = 0;
-    for (Task* at = g_waiting.first; at && number < count;) {
-        Task* const next = at->next;
-        if (at->word == word) {
-            g_waiting.remove(*at);
-            g_ready.add(*at);
-            ++number;
-        }
-        at = next;
-    }
+    const unsigned number = g_tasks.wake(word, count);
     if (woken)
         *woken = number;
     return kal_ok;
@@ -287,9 +224,8 @@ int kal_task_wake(const kal_u32* word, kal_uintptr count, kal_uintptr* woken) {
 
 // The others run meanwhile.
 void kal_time_sleep(kal_duration nanoseconds) {
-    const kal_u32 nothing = 0;
     if (nanoseconds)
-        kal_task_wait(&nothing, 0, nanoseconds);
+        g_tasks.wait(nullptr, 0, kal_time_monotonic() + nanoseconds);
 }
 
 }  // extern "C"

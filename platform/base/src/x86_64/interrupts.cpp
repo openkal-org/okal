@@ -17,7 +17,7 @@ constexpr unsigned kEnd = 0xb0, kOdd = 0xf0, kTimerEntry = 0x320, kFirst = 0x380
 constexpr unsigned kDeadline =
     0x6e0;  // the register that holds the counter's value to interrupt at
 
-bool g_has_deadline;
+bool g_has_deadline, g_came;
 kal_u64 g_each_second;  // of the timer, where it has none
 
 volatile unsigned& controller(unsigned which) {
@@ -44,6 +44,7 @@ void taken(arch::trap_frame* frame) {
         fault(*frame);
     if (frame->cause == kSpurious)
         return;
+    g_came = true;
     if (g_handlers[frame->cause])
         g_handlers[frame->cause]();
     controller(kEnd) = 0;
@@ -93,6 +94,12 @@ void begin_interrupts() {
 void taken(const arch::trap_frame& why) {
     arch::trap_frame frame = why;
     ::taken(&frame);
+}
+
+bool was_interrupted() {
+    const bool came = g_came;
+    g_came = false;
+    return came;
 }
 
 void interrupt_at(kal_u64 nanoseconds) {

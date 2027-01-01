@@ -21,12 +21,13 @@ OpenFile::~OpenFile() {
 
 namespace {
 
-// What is moved without letting the lock go in between.
+// What is moved without letting those go first that wait for the lock.
 constexpr Size kPiece = Size{1} << 20;
 
 // The parts of a file that are to be read or written in one piece are in memory, and there is room
 // for more. Where they are is asked again after each wait; that ends where memory is too short.
 int prepare(Guard& guard, File& file, auto&& place, Size size, bool writes) {
+    guard.share();
     constexpr int kTries = 4;
     for (int tried = 0; tried < kTries; ++tried) {
         bool waited = false;

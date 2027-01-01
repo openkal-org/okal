@@ -76,8 +76,19 @@ Word allocate(Guard& guard, Word size, Word alignment) {
 }
 
 void release(Guard& guard, Word address, Word size) {
-    if (address)
-        give_back(guard.process(), as_size(address), std::max<Size>(as_size(size), 1));
+    constexpr Size kPiece = Size{1} << 20;
+    Process& process = guard.process();
+    Size begin = as_size(address), left = std::max<Size>(as_size(size), 1);
+    if (!address)
+        return;
+    // A range is nobody else's until all of it is back. Of one that was never given out there is
+    // nothing to go through.
+    for (; left > kPiece && left <= process.space.taken(); begin += kPiece, left -= kPiece) {
+        withdraw(process, begin, kPiece);
+        guard.share();
+    }
+    withdraw(process, begin, left);
+    process.space.give_back(as_size(address), std::max<Size>(as_size(size), 1));
 }
 
 int info(Guard& guard, Word out) {

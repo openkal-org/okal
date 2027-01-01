@@ -33,6 +33,8 @@ void begin_interrupts();
 void interrupt_at(kal_u64 nanoseconds);
 // What came while a program ran.
 void taken(const arch::trap_frame& why);
+// Whether one came since this was asked last.
+bool was_interrupted();
 }  // namespace processor
 
 }  // namespace base

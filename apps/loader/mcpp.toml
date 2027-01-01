@@ -13,7 +13,7 @@ main = "src/main.cpp"
 
 [dependencies]
 mcpplibs.openkal     = "0.27.9"
-mcpplibs.openkal-run = { git = "https://github.com/openkal-org/openkal-image", rev = "50b48de44e9d0b020e7045f65e07597704ebdf8f" }
+mcpplibs.openkal-run = { git = "https://github.com/openkal-org/openkal-image", rev = "f9df16ccc6930b79cc5ad5836d13ab812ec6ca20" }
 
 [target.'cfg(os = "okal")']
 platform = { path = "../../platform" }
