@@ -21,8 +21,8 @@ and openkal's own suite decides everywhere whether it finds what it should.
 |---|---|
 | a web page ([openkal-web](https://github.com/openkal-org/openkal-web)) | runs Luban OS, mcpp's and LLVM's programs |
 | within one program of Linux (`modules/native`) | for tests |
-| a virtual machine, x86-64 and then arm64 | being built |
-| RISC-V, boards, microcontrollers (`base` alone) | planned: [design](docs/design.md#5-where-it-runs) |
+| a virtual machine, x86-64 | `base` starts a program of C++23 in mvm; `system` is being built |
+| arm64, RISC-V, boards, microcontrollers (`base` alone) | planned: [design](docs/design.md#5-where-it-runs) |
 
 Nothing is released, and what is described here changes without notice.
 
@@ -30,6 +30,7 @@ Nothing is released, and what is described here changes without notice.
 
 - `src/`: the kernel, C++23 modules over the standard library. It names no system and no processor.
 - `modules/names`: openkal's C names over it, for what is linked with it.
+- `modules/machine`, `modules/platform`: `base` for x86-64, and how mcpp builds a program upon it (`examples/hello`).
 - `modules/native`: the port to one program of Linux, and the kernel's tests.
 
 ## Building and testing

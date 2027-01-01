@@ -1,0 +1,20 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal-machine"
+version     = "0.1.0"
+description = "okal's base: openkal for one program on a machine with no system below it, which a virtual machine or a boot loader starts as it starts a Linux"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+provides    = ["mcpp:kernel-abi=openkal"]
+
+[kernel-abi]
+provides-interfaces = ["openkal.abort", "openkal.env", "openkal.memory", "openkal.stream", "openkal.time"]
+
+[dependencies]
+openkal = "^0.27.0"
+
+[build]
+# No exception leaves a C entry point, and the stack protector's value lies in thread-local storage
+# that is made here.
+flags = [{ glob = "src/**", cxxflags = ["-fno-exceptions", "-fno-rtti", "-fno-stack-protector", "-fno-asynchronous-unwind-tables"] }]

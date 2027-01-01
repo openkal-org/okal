@@ -1,0 +1,37 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal-platform"
+version     = "0.1.1"
+description = "How mcpp builds a program that a machine starts with no system below it: okal's base, openkal's C library and C++ run-time"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+
+[platform]
+targets = ["x86_64-okal-musl"]
+
+# No system: the one this platform states is okal's base, in the program itself. The C library takes the
+# implementation the graph provides for a system it does not know.
+[[platform.system]]
+name = "okal"
+
+# The kernel lies at the top of the addresses, where its code model is. An interrupt may use the stack
+# below the one it interrupted, so nothing of the kernel keeps anything there.
+[[platform.define]]
+triple        = "x86_64-okal-musl"
+clang-triple  = "x86_64-unknown-none-elf"
+object-format = "elf"
+data-model    = "lp64"
+execution     = "okal"
+tier          = "preview"
+march         = "x86-64-v2"
+code-model    = "kernel"
+flags         = ["-mno-red-zone", "-fno-pic", "-U__WINT_TYPE__", "-D__WINT_TYPE__=unsigned", "-D_LIBUNWIND_IS_BAREMETAL=1", "-fasynchronous-unwind-tables", "-ffunction-sections", "-fdata-sections"]
+
+[[platform.provider]]
+name   = "machine"
+serves = ["x86_64-okal-musl"]
+base   = "none"
+hosted = true
+layers = { "kernel-abi" = { path = "../machine" }, compiler-runtime = "openkal-llvm-runtime@0.23.1", "c++-abi" = "openkal-llvm-runtime@0.23.1", c-abi = { name = "openkal-musl", version = "0.32.3", default-features = false, features = ["posix", "malloc-mallocng"] } }
+link   = { driver = "lld", script = "link/x86_64.ld", flags = ["-static", "-z", "max-page-size=4096", "-z", "norelro", "--gc-sections", "--eh-frame-hdr", "--build-id=none"] }

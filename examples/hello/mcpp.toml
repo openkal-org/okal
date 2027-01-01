@@ -1,0 +1,10 @@
+[package]
+name    = "hello"
+version = "0.1.0"
+
+[targets.hello]
+kind = "bin"
+main = "src/main.cpp"
+
+[target.'cfg(os = "okal")']
+platform = { path = "../../modules/platform" }
