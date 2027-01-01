@@ -1,0 +1,44 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal-kernel"
+version     = "0.1.0"
+description = "okal as the kernel of a machine: programs in address spaces of their own, over openkal's functions by traps"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+# `operator new' is the kernel's own (src/heap.cpp).
+provides    = ["freestanding-allocator"]
+
+# Without any it has files in memory, programs, tasks, pipes and terminals.
+[features]
+default = []
+system = { implies = ["connections", "copies", "events", "maps", "secrets", "units"], description = "all of openkal but devices" }
+connections = { description = "openkal.conn and openkal.datagram" }
+copies = { description = "openkal.space: a program that begins a copy of itself" }
+events = { description = "openkal.event" }
+maps = { description = "openkal.map" }
+secrets = { description = "openkal.secret" }
+units = { description = "programs that are ended, limited and observed together" }
+
+[targets.kernel]
+kind = "bin"
+main = "src/main.cpp"
+
+[dependencies]
+mcpplibs.okal = { path = "../.." }
+
+mcpplibs.okal-base = { path = "../../platform/base" }
+mcpplibs.std-freestanding-nolibc = { git = "https://github.com/mcpplibs/std-freestanding-nolibc", rev = "5c57161e589cdc590012a861b56b9c5c7fd27100" }
+openarch = { git = "https://github.com/openlifa/openarch", rev = "f4038878b8cf3085a868ce9073c5c95953ff9a1c", default-features = false, features = ["backend-x86-64"] }
+
+[build]
+# What a program finds and runs is copied into its memory, so it may use nothing of the kernel's.
+flags = [{ glob = "src/entries.cpp", cxxflags = ["-fno-stack-protector", "-fno-sanitize=all"] }]
+
+[target.'cfg(os = "okal")']
+platform = { path = "../../platform" }
+
+# For size, with the whole program seen at the link: as fast as for speed, and two thirds as large.
+[profile.release]
+opt = "z"
+lto = true

@@ -1,0 +1,28 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal-tasks"
+version     = "0.1.0"
+description = "okal's tasks: who runs next on a processor, and waiting at a word, for a kernel of any size"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+
+[dependencies]
+openkal = "^0.27.0"
+
+[build]
+sources = ["src/*"]
+
+[targets.okal-tasks]
+kind = "lib"
+
+# The level `tasks' of docs/design.md: openkal.abort, openkal.task and openkal.time for one program
+# on a processor of its own, in memory that is fixed as the program is built.
+[features]
+alone = { sources = ["src/alone/*"], description = "openkal for one program on a processor with nothing below it" }
+
+[feature-deps.alone]
+openarch = { git = "https://github.com/openlifa/openarch", rev = "f4038878b8cf3085a868ce9073c5c95953ff9a1c" }
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"

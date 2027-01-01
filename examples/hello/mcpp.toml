@@ -1,0 +1,14 @@
+[package]
+name    = "hello"
+version = "0.1.0"
+
+[targets.hello]
+kind = "bin"
+main = "src/main.cpp"
+
+# As any program of openkal's (--target x86_64-openkal), which okal starts as Linux does; or as its own
+# kernel (--target x86_64-okal-musl).
+[target.x86_64-openkal]
+platform = "openkal-platform@0.34.9"
+[target.'cfg(os = "okal")']
+platform = { path = "../../platform" }

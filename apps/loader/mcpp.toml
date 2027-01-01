@@ -1,0 +1,19 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal-loader"
+version     = "0.1.0"
+description = "The loader of images on okal: openkal-image's runner, in the memory of the program it loads"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+
+[targets.loader]
+kind = "bin"
+main = "src/main.cpp"
+
+[dependencies]
+mcpplibs.openkal     = "0.27.10"
+mcpplibs.openkal-run = { git = "https://github.com/openkal-org/openkal-image", rev = "f9df16ccc6930b79cc5ad5836d13ab812ec6ca20" }
+
+[target.'cfg(os = "okal")']
+platform = { path = "../../platform" }

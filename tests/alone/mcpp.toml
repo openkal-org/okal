@@ -1,0 +1,33 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal-alone-test"
+version     = "0.1.0"
+description = "What openkal says of tasks, on a processor with nothing below them"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+
+[dependencies]
+openkal = "^0.27.0"
+mcpplibs.okal-tasks = { path = "../../platform/tasks", features = ["alone"] }
+
+[build]
+sources = ["src/main.cpp"]
+
+[target.thumbv7m-none-eabi]
+sysroot = ""
+[target.'cfg(arch = "thumbv7m")'.build]
+sources = ["../../examples/tasks/src/mps2.cpp"]
+
+[target.riscv64-none-elf]
+sysroot = ""
+[target.'cfg(arch = "riscv64")'.build]
+sources = ["../../examples/tasks/src/virt.cpp"]
+
+[profile.release]
+opt = "z"
+lto = true
+
+[xlings.workspace]
+qemu-arm   = ""
+qemu-riscv = ""

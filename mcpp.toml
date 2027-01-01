@@ -1,0 +1,34 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal"
+version     = "0.1.0"
+description = "A kernel whose programs are openkal's: files, processes, tasks, streams and connections by one implementation, over a small port for each place it runs in"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+
+[dependencies]
+mcpplibs.openkal = "0.27.10"
+
+[build]
+sources = ["src/*", "src/files/*", "src/memory/*", "src/names/*", "src/process/*", "src/stream/*"]
+
+# The kernel has no C library below it on a machine, and of the C++ library what needs none.
+[target.'cfg(os = "okal")'.build]
+sources = ["src/library/subset.cppm"]
+[target.'cfg(os = "okal")'.dependencies]
+mcpplibs.std-freestanding = { git = "https://github.com/mcpplibs/std-freestanding", rev = "bd49a10782e70ac735cce299bf6caad95fbd7dac", features = ["nolibc", "bodies"] }
+[target.'cfg(not(os = "okal"))'.build]
+sources = ["src/library/whole.cppm"]
+
+[targets.okal]
+kind = "lib"
+
+[features]
+native = { sources = ["src/native/*"], description = "the port to one program of Linux, for the tests" }
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+
+[test]
+features = ["native"]
