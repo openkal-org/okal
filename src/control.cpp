@@ -197,6 +197,31 @@ Word file_size(Bytes path) {
     return static_cast<Word>(at.node.as<File>()->contents.size());
 }
 
+std::size_t entry_after(Bytes directory, Bytes name, char* to, std::size_t room, Entry& entry) {
+    const Outside lock;
+    const Volume::Found at = found(directory);
+    if (at.error || !at.node || at.node->kind != kind::directory)
+        return 0;
+    const auto* const next = at.node.as<Directory>()->after(name.text());
+    if (!next)
+        return 0;
+    const auto& [called, node] = *next;
+    entry = {.kind = node->kind,
+             .size = node->kind == kind::file ? node.as<File>()->contents.size() : 0,
+             .modified = node->modified};
+    std::copy_n(called.data(), std::min(room, called.size()), to);
+    return called.size();
+}
+
+int touch(Bytes path) {
+    const Outside lock;
+    const Volume::Found at = found(path);
+    if (at.error || !at.node)
+        return at.error ? at.error : kNotFound;
+    at.node->was_modified();
+    return kOk;
+}
+
 int take_snapshot(Bytes name) {
     const Outside lock;
     return keeping().take_snapshot(name.text());

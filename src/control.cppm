@@ -35,6 +35,16 @@ int rename(Bytes from, Bytes to);
 int remove(Bytes path);
 // Its length, or the negated error.
 Word file_size(Bytes path);
+// What a directory has, a name at a time in the order names have: how long the first name after
+// `name' is, of which as much is written as there is room for, and what has it. Zero behind the
+// last, and where there is no such directory.
+struct Entry {
+    int kind;
+    Size size, modified;
+};
+std::size_t entry_after(Bytes directory, Bytes name, char* to, std::size_t room, Entry& entry);
+// As if it had been written now: what tells which of several files was used last.
+int touch(Bytes path);
 
 // The volume as it was at one moment, by a name, for a volume that is kept. One is there, or is no
 // more, with the next writing that succeeds (`Store::ask').

@@ -549,6 +549,40 @@ static UTest cases{
             expect(control::file_size({"/a/file", 7}) == 3);
         };
 
+        "the keeper goes through a directory, and says what was used last"_test = [] {
+            Recorded medium;
+            reopen(medium);
+            expect(put("/a/one", "1") == kOk);
+            expect(put("/a/other", "22") == kOk);
+            expect(control::put_directory({"/a/inner", 8}) == kOk);
+            expect(control::put_link({"/a/link", 7}, {"one", 3}) == kOk);
+            std::string all;
+            std::map<std::string, Size> modified;
+            const auto look = [&] {
+                all.clear();
+                std::array<char, 16> name{};
+                control::Entry entry{};
+                for (std::size_t size = 0;
+                     (size = control::entry_after({"/a", 2}, {name.data(), size}, name.data(),
+                                                  name.size(), entry));) {
+                    const std::string called(name.data(), size);
+                    all += std::format("{} {} {}, ", called, entry.kind, entry.size);
+                    modified[called] = entry.modified;
+                }
+            };
+            look();
+            expect(all == "inner 2 0, link 3 0, one 1 1, other 1 2, ") << all;
+            expect(control::touch({"/a/one", 6}) == kOk);
+            look();
+            expect(gt(modified["one"], modified["other"]));
+            expect(control::touch({"/a/none", 7}) == kNotFound);
+            std::array<char, 2> little{};
+            control::Entry entry{};
+            expect(control::entry_after({"/a", 2}, {}, little.data(), 2, entry) == 5u);
+            expect(control::entry_after({"/a/one", 6}, {}, little.data(), 2, entry) == 0u);
+            expect(control::entry_after({"/none", 5}, {}, little.data(), 2, entry) == 0u);
+        };
+
         "a snapshot is the volume as it was, whatever is done after"_test = [] {
             Recorded medium;
             store().close();
