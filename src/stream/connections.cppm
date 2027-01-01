@@ -1,7 +1,7 @@
 // openkal.conn and openkal.datagram, between the programs of one machine: at a name in a directory,
 // at an address of the machine's own loopback, or as a pair.
 export module okal:connections;
-import std;
+import okal.library;
 import :files;
 import :object;
 import :process;

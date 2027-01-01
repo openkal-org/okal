@@ -1,50 +1,48 @@
 # okal
 
 A kernel whose programs are [openkal](https://github.com/openkal-org/openkal)'s: files, processes, tasks, terminals and
-connections by one implementation, over a small port for each place it runs in.
+connections by one implementation, over a small port for each place it runs in. Where there is a system, `openkal-linux`,
+`-macos` and `-windows` pass a program's calls on to it; okal is for where there is none. The program is the same file.
 
-openkal says what a program may ask of a system. Where there is a system, `openkal-linux`, `-macos` and `-windows` pass
-that on to it. okal is for where there is none: a web page, a virtual machine, a board. A program is the same everywhere,
-and openkal's own suite decides everywhere whether it finds what it should.
-
-```text
- programs of openkal
- ───────────────────────── openkal ─────────────────────────
- system   files and volumes, processes, terminals, connections, rights
- ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ okal.port ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─
- base     tasks, memory, a start │ or what the place has of them
- ─────── openarch ───────┬──────────── openhal ─────────────
- the processor           │ drivers, in the kernel or as programs
+```mermaid
+flowchart TB
+  programs["programs: images of openkal (.oke)"]:::programs --> openkal(["openkal: what a program may ask"]):::standard
+  openkal --> system["<b>system</b><br/>files and volumes, programs, terminals, connections"]:::system
+  system -- okal.port --> base["<b>base</b><br/>tasks, memory, time, the start"]:::base
+  system -- okal.port --> page["a web page"]:::place
+  system -.-> drivers["drivers<br/>disk, network"]:::planned
+  base --> openarch(["openarch: the processor"]):::standard
+  drivers -.-> openhal(["openhal: devices"]):::standard
+  openarch --> machine["a virtual machine, x86-64"]:::place
+  openarch -.-> others["arm64, RISC-V, microcontrollers"]:::planned
+  openhal -.-> machine
+  classDef programs fill:#f3f4f6,stroke:#6b7280,color:#111827
+  classDef standard fill:#dce8df,stroke:#5b7a66,color:#1f3327
+  classDef system fill:#1e4e8c,stroke:#163a69,color:#ffffff
+  classDef base fill:#bfd7f2,stroke:#1e4e8c,color:#12263f
+  classDef place fill:#f7d9b5,stroke:#b9722a,color:#3d2409
+  classDef planned fill:#ffffff,stroke:#8a8f98,color:#4b5563,stroke-dasharray:5 4
 ```
+
+Blue is okal, green the standards it stands between, orange where it runs; what is dashed is planned.
 
 | Where | State |
 |---|---|
 | a web page ([openkal-web](https://github.com/openkal-org/openkal-web)) | runs Luban OS, mcpp's and LLVM's programs |
-| within one program of Linux (`modules/native`) | for tests |
-| a virtual machine, x86-64 | programs in address spaces of their own, openkal's suite holds; no disk and no network yet |
-| arm64, RISC-V, boards, microcontrollers (`base` alone) | planned: [design](docs/design.md#5-where-it-runs) |
+| a virtual machine, x86-64 | programs in address spaces of their own; openkal's suite holds; no disk and no network yet |
+| one program that is its own kernel, x86-64 | `base` linked with it (`examples/hello`) |
 
+How much of it a machine has is chosen, from tasks alone to all of openkal: [design](docs/design.md#how-much-of-it).
 Nothing is released, and what is described here changes without notice.
 
 ## Parts
 
-- `src/`: the kernel, C++23 modules over the standard library. It names no system and no processor.
-- `apps/kernel`, `apps/loader`: okal as the kernel of a machine, and openkal-image's runner as the loader of its programs.
-- `modules/names`: openkal's C names over the kernel, for what is linked with it or enters it by a trap.
-- `modules/program`: openkal for a program that the kernel puts into memory as it is.
-- `modules/machine`, `modules/platform`: `base` for x86-64, and how mcpp builds upon it and for it (`examples/hello`).
-- `modules/native`: the port to one program of Linux, and the kernel's tests.
+- `src/`: the system, C++23 modules. `platform/`: what lies beneath it on a machine (`base`), and how mcpp builds for it.
+- `apps/`: the kernel of a machine, the loader of images, and `okal-run`, which has a virtual machine for each program.
 
-## Building and testing
+## Running and testing
 
-```
-cd modules/native && mcpp test        # Linux
-tools/check.sh                        # the format, the same, and the machine where there is KVM
-```
+`okal-run program.oke words...` runs a program on okal; `tools/check.sh` builds what it needs and checks all there is, on
+Linux with KVM. Cases that run on okal are written as any others and built for openkal (`tests/machine`).
 
-## Documents
-
-- [Design](docs/design.md) ([中文](docs/design.zh.md))
-- [How a volume is kept](docs/spec/volume.md)
-
-Apache-2.0.
+Documents: [design](docs/design.md) ([中文](docs/design.zh.md)), [how a volume is kept](docs/spec/volume.md). Apache-2.0.

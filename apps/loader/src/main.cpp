@@ -37,10 +37,8 @@ int main(int count, char** words) {
     static char name[4096];
     char why[512] = "it has no file";
     const kal_intptr length = kal_env_image(name, sizeof name - 1);
-    // Whatever this program starts, the kernel starts: no loader is asked to, so none has this
-    // name.
     okrun_options options{};
-    options.loader = "/okal/loader";
+    options.starts_images = 1;
     kal_file file{};
     if (length > 0 && length < static_cast<kal_intptr>(sizeof name) && !okal_image(&file)) {
         const char* const* const own = const_cast<const char* const*>(words);

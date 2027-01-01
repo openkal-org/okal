@@ -1,5 +1,5 @@
 module okal;
-import std;
+import okal.library;
 import :port;
 import :object;
 import :process;

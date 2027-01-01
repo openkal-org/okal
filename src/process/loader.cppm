@@ -3,7 +3,7 @@
 // The module that okbc wrote has placed the image and written its pointers. What a loader does
 // beyond that is here: the initialisers, the entry, the finalisers, and the names of `oki.h'.
 export module okal:loader;
-import std;
+import okal.library;
 import :process;
 import :types;
 

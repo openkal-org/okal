@@ -1,7 +1,7 @@
 // The machine's memory for programs, by pages. One may belong to several address spaces: to a
 // program and the copy of it, until one of them writes there.
 export module kernel.pages;
-import std;
+import okal.library;
 import okal;
 
 export namespace kernel {

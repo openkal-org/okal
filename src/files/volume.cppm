@@ -2,7 +2,7 @@
 // far as they are there. What outlasts the machine is the store's (store.cppm), which is told of
 // every change.
 export module okal:volume;
-import std;
+import okal.library;
 import :object;
 import :process;
 import :types;

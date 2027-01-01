@@ -1,6 +1,6 @@
 // openkal.process: programs that programs start, the units they belong to, and pipes between them.
 export module okal:programs;
-import std;
+import okal.library;
 import :object;
 import :process;
 import :types;

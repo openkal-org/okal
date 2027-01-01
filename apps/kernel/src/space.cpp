@@ -1,12 +1,10 @@
-module;
-#include <okal/base.h>
-#include <openarch/abi.h>
-
 module kernel.space;
-import std;
+import mcpplibs.openarch;
+import okal.library;
 import kernel.files;
 import kernel.pages;
 import okal;
+import okal.base;
 
 namespace kernel {
 
@@ -19,22 +17,22 @@ constexpr unsigned kBits = 9, kPageBits = 12;
 
 // The kernel's own, from which every space has the addresses that are the kernel's.
 std::uint64_t kernel_root() {
-    static const std::uint64_t root = arch_space_current();
+    static const std::uint64_t root = arch::current_space();
     return root;
 }
 
 std::uint64_t* table_at(std::uint64_t entry) {
-    return reinterpret_cast<std::uint64_t*>(base::at_physical(arch_pte_phys(entry)));
+    return reinterpret_cast<std::uint64_t*>(base::at_physical(arch::phys_of({entry})));
 }
 std::byte* page_at(std::uint64_t entry) {
-    return reinterpret_cast<std::byte*>(base::at_physical(arch_pte_phys(entry)));
+    return reinterpret_cast<std::byte*>(base::at_physical(arch::phys_of({entry})));
 }
 
 std::uint64_t leaf(const std::byte* page, Rights rights) {
-    const int permission = rights == Rights::write     ? ARCH_PERM_READ_WRITE
-                           : rights == Rights::execute ? ARCH_PERM_READ_EXEC
-                                                       : ARCH_PERM_READ;
-    return arch_pte_make_leaf(base::physical(page), permission, ARCH_MT_NORMAL, 1);
+    const auto may = rights == Rights::write     ? arch::perm::read_write
+                     : rights == Rights::execute ? arch::perm::read_exec
+                                                 : arch::perm::read;
+    return arch::make_leaf(base::physical(page), may, arch::memory_type::normal, true).bits;
 }
 
 // The processor writes into an entry as well, so only what the rights are in it is looked at.
@@ -57,9 +55,12 @@ Size within(Size address, Size end) {
 
 }  // namespace
 
-AddressSpace::AddressSpace() : root_(reinterpret_cast<Table*>(Pages::take())) {
-    if (!root_)
-        throw std::bad_alloc();
+std::unique_ptr<AddressSpace> AddressSpace::make() {
+    auto* const root = reinterpret_cast<Table*>(Pages::take());
+    return std::unique_ptr<AddressSpace>(root ? new AddressSpace(root) : nullptr);
+}
+
+AddressSpace::AddressSpace(Table* root) : root_(root) {
     const auto* const own = reinterpret_cast<const Table*>(base::at_physical(kernel_root()));
     std::copy_n(own, kEntries, root_);
 }
@@ -67,9 +68,9 @@ AddressSpace::AddressSpace() : root_(reinterpret_cast<Table*>(Pages::take())) {
 AddressSpace::~AddressSpace() {
     if (is_used())
         use_none();
-    each(root_, arch_space_levels() - 1, 0,
+    each(root_, arch::space_levels() - 1, 0,
          [](Size, Table& entry) { Pages::let_go(page_at(entry)); });
-    drop(root_, arch_space_levels() - 1);
+    drop(root_, arch::space_levels() - 1);
 }
 
 // The tables beneath one, and itself. What lies at the kernel's addresses is no program's.
@@ -77,23 +78,23 @@ void AddressSpace::drop(Table* table, int level) {
     const auto* const own = reinterpret_cast<const Table*>(base::at_physical(kernel_root()));
     if (level > 0)
         for (unsigned at = 0; at < kEntries; ++at)
-            if (arch_pte_valid(table[at]) && (table != root_ || table[at] != own[at]))
+            if (arch::is_valid({table[at]}) && (table != root_ || table[at] != own[at]))
                 drop(table_at(table[at]), level - 1);
     Pages::let_go(reinterpret_cast<std::byte*>(table));
 }
 
 bool AddressSpace::is_used() const {
-    return arch_space_current() == base::physical(root_);
+    return arch::current_space() == base::physical(root_);
 }
 
 void AddressSpace::use() {
     if (!is_used())
-        arch_space_use(base::physical(root_));
+        arch::use_space(base::physical(root_));
 }
 
 void AddressSpace::use_none() {
-    if (arch_space_current() != kernel_root())
-        arch_space_use(kernel_root());
+    if (arch::current_space() != kernel_root())
+        arch::use_space(kernel_root());
 }
 
 // Each page there is beneath a table.
@@ -102,9 +103,9 @@ void AddressSpace::each(Table* table, int level, Size begin,
     const Size size = kPage << (kBits * static_cast<unsigned>(level));
     for (unsigned at = 0; at < kEntries; ++at) {
         const Size address = begin + at * size;
-        if (level == arch_space_levels() - 1 && address >= kLimit)
+        if (level == arch::space_levels() - 1 && address >= kLimit)
             return;
-        if (!arch_pte_valid(table[at]))
+        if (!arch::is_valid({table[at]}))
             continue;
         if (level)
             each(table_at(table[at]), level - 1, address, with);
@@ -115,13 +116,13 @@ void AddressSpace::each(Table* table, int level, Size begin,
 
 AddressSpace::Table* AddressSpace::entry(Size address, bool makes) {
     Table* table = root_;
-    for (int level = arch_space_levels() - 1; level > 0; --level) {
+    for (int level = arch::space_levels() - 1; level > 0; --level) {
         Table& next = table[index(address, level)];
-        if (!arch_pte_valid(next)) {
+        if (!arch::is_valid({next})) {
             std::byte* const made = makes ? Pages::take() : nullptr;
             if (!made)
                 return nullptr;
-            next = arch_pte_make_table(base::physical(made));
+            next = arch::make_table(base::physical(made)).bits;
         }
         table = table_at(next);
     }
@@ -150,10 +151,10 @@ const std::pair<const Size, AddressSpace::Area>* AddressSpace::area(Size address
 }
 
 void AddressSpace::set(Size address, Table& entry, std::byte* page, Rights rights) {
-    const bool was_there = arch_pte_valid(entry);
+    const bool was_there = arch::is_valid({entry});
     entry = leaf(page, rights);
     if (was_there && is_used())
-        arch_space_forget(address);
+        arch::forget(address);
 }
 
 void AddressSpace::provide(Size begin, Size size, Rights rights) {
@@ -196,12 +197,12 @@ void AddressSpace::withdraw(Size begin, Size size) {
                 address = (address / kTable + 1) * kTable - kPage;
                 continue;
             }
-            if (!arch_pte_valid(*found))
+            if (!arch::is_valid({*found}))
                 continue;
             std::byte* const page = page_at(*found);
             *found = 0;
             if (is_used())
-                arch_space_forget(address);
+                arch::forget(address);
             Pages::let_go(page);
         }
         at = areas_.erase(at);
@@ -221,7 +222,7 @@ bool AddressSpace::protect(Size begin, Size size, Rights rights) {
     for (auto at = areas_.lower_bound(begin); at != areas_.end() && at->first < end; ++at) {
         at->second.rights = rights;
         for (Size address = at->first; address < at->second.end; address += kPage)
-            if (Table* const found = entry(address, false); found && arch_pte_valid(*found)) {
+            if (Table* const found = entry(address, false); found && arch::is_valid({*found})) {
                 std::byte* const page = page_at(*found);
                 const bool copies = rights == Rights::write && Pages::is_shared(page);
                 set(address, *found, page, copies ? Rights::read : rights);
@@ -248,7 +249,7 @@ std::byte* AddressSpace::page(Size address, bool writes) {
         return nullptr;
     const Size begin = address / kPage * kPage;
     std::byte* there = nullptr;
-    if (arch_pte_valid(*place)) {
+    if (arch::is_valid({*place})) {
         there = page_at(*place);
     } else if (!area.from) {
         there = Pages::take();
@@ -280,18 +281,18 @@ std::byte* AddressSpace::page(Size address, bool writes) {
     return own;
 }
 
-bool AddressSpace::mend(Size address) {
+AddressSpace::Mended AddressSpace::mend(Size address) {
     const auto* const found = address < kLimit ? area(address) : nullptr;
     if (!found)
-        return false;
+        return Mended::not_allowed;
     const Rights rights = found->second.rights;
     // What is there as it is to be was used in a way that it is not for.
     const Table* const place = entry(address, false);
-    if (place && arch_pte_valid(*place) && (rights != Rights::write || is_writable(*place)))
-        return false;
+    if (place && arch::is_valid({*place}) && (rights != Rights::write || is_writable(*place)))
+        return Mended::not_allowed;
     // One that reads a file's bytes need not have a copy of them: a write comes here again.
-    const bool is_file = found->second.from && !(place && arch_pte_valid(*place));
-    return page(address, rights == Rights::write && !is_file) != nullptr;
+    const bool is_file = found->second.from && !(place && arch::is_valid({*place}));
+    return page(address, rights == Rights::write && !is_file) ? Mended::yes : Mended::no_memory;
 }
 
 bool AddressSpace::read(void* to, Size from, Size size) {
@@ -349,14 +350,14 @@ std::uint32_t* AddressSpace::word(Size address, bool writes) {
 bool AddressSpace::copy(AddressSpace& other) {
     bool is_done = true;
     areas_ = other.areas_;
-    other.each(other.root_, arch_space_levels() - 1, 0, [&](Size address, Table& theirs) {
+    other.each(other.root_, arch::space_levels() - 1, 0, [&](Size address, Table& theirs) {
         Table* const own = is_done ? entry(address, true) : nullptr;
         if (!own) {
             is_done = false;
             return;
         }
         std::byte* const page = page_at(theirs);
-        if (arch_pte_valid(*own))
+        if (arch::is_valid({*own}))
             return;  // what every program has
         Pages::share(page);
         const auto* const found = area(address);

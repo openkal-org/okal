@@ -1,7 +1,7 @@
 // Programs as this machine runs them: each in a memory of its own, its tasks on the processor by
 // turns; and the keeper, who does what the kernel asks to be done later.
 export module kernel.programs;
-import std;
+import okal.library;
 import okal;
 
 export namespace kernel::programs {

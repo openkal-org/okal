@@ -2,7 +2,7 @@
 // types.cpp holds them to its headers: the headers declare functions, which this module defines
 // with the types they have in a program, so no interface of it includes them.
 export module okal:types;
-import std;
+import okal.library;
 
 export namespace okal {
 

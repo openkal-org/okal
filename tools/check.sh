@@ -3,11 +3,42 @@
 # is a /dev/kvm. The tools are those of xlings.toml.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+here=$PWD
 asked=" ${*:-format native$([ -w /dev/kvm ] && echo " machine" || true)} "
 wants() { [[ $asked == *" $1 "* ]]; }
 
+# Builds a package: the file of its program.
+built() {  # DIRECTORY PROGRAM [TARGET [ARGUMENTS...]]
+  local directory=$1 program=$2 target=${3:-}
+  (cd "$directory" && mcpp build --profile release ${target:+--target "$target"} "${@:4}" >&2)
+  find "$here/$directory/target" -type f -path "*/${target:-*}/release/bin/$program" | head -1
+}
+
 if wants format; then
-  git ls-files '*.cpp' '*.cppm' '*.h' | xargs clang-format --dry-run --Werror
+  git ls-files '*.cpp' '*.cppm' | xargs clang-format --dry-run --Werror
+  # The system knows neither where it runs nor what drives a device, and nothing here is a header.
+  if grep -rnE '^(export )?import (okal\.base|mcpplibs\.openarch|openhal|ohal|kernel)' src; then exit 1; fi
+  if git ls-files '*.h' '*.hpp' | grep .; then exit 1; fi
 fi
-if wants native; then (cd modules/native && mcpp test); fi
-if wants machine; then tools/check-machine.sh; fi
+if wants native; then
+  mcpp test
+  (cd apps/run && mcpp test)
+fi
+if wants machine; then
+  OKAL_KERNEL=$(built apps/kernel kernel x86_64-okal-kernel)
+  OKAL_LOADER=$(built apps/loader loader x86_64-okal-loader)
+  PATH=$(dirname "$(built apps/run okal-run)"):$PATH
+  export OKAL_KERNEL OKAL_LOADER PATH
+  # One program as its own kernel, and the same as an image that okal starts.
+  okal-run --alone "$(built examples/hello hello x86_64-okal-musl)" one two
+  okal-run "$(built examples/hello hello.oke x86_64-openkal)" one two
+  # Cases that run on okal, and openkal's own of what an implementation does.
+  (cd tests/machine && mcpp test --target x86_64-openkal --profile release)
+  suite=target/openkal-$(sed -n 's/^mcpplibs.openkal = "\(.*\)"$/\1/p' tests/machine/mcpp.toml)
+  [ -d "$suite" ] || {
+    git clone --quiet --depth 1 --branch "${suite##*-}" https://github.com/openkal-org/openkal "$suite"
+    printf '\n[target.x86_64-openkal]\nplatform = "openkal-platform@0.34.8"\n' >> "$suite/tests/cts/mcpp.toml"
+  }
+  okal-run "$(built "$suite/tests/cts" openkal-conformance.oke x86_64-openkal \
+    --features core,env,time,random,fs,process,task,terminal,conn,datagram,space,timeout,map,region,event,unit,apart,send,whole,exec)"
+fi

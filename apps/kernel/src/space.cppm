@@ -1,7 +1,7 @@
 // A program's memory: which addresses it may use and how, and the pages that lie there. A page is
 // there once it was first touched.
 export module kernel.space;
-import std;
+import okal.library;
 import kernel.pages;
 import okal;
 
@@ -15,7 +15,8 @@ public:
     // Where the addresses of programs end, and the kernel's begin behind.
     static constexpr okal::Size kLimit = okal::Size{1} << 47;
 
-    AddressSpace();
+    // Null where there is no memory for its first table.
+    static std::unique_ptr<AddressSpace> make();
     ~AddressSpace();
     AddressSpace(const AddressSpace&) = delete;
     AddressSpace& operator=(const AddressSpace&) = delete;
@@ -36,8 +37,10 @@ public:
     // A page of the kernel's that every program reads and may run.
     void show(okal::Size address, std::byte* page);
 
-    // Whether it may go on that failed at this address: a page is there now, as it is to be used.
-    bool mend(okal::Size address);
+    // Whether it may go on that failed at this address: a page is there now, as it is to be used;
+    // or why it may not.
+    enum class Mended { yes, not_allowed, no_memory };
+    Mended mend(okal::Size address);
 
     // Bytes of it, as the program itself could move them; false where it could not, and then
     // some of them may have been moved.
@@ -63,6 +66,7 @@ private:
     };
     using Table = std::uint64_t;
 
+    explicit AddressSpace(Table* root);
     Table* entry(okal::Size address, bool makes);
     void divide(okal::Size at);
     const std::pair<const okal::Size, Area>* area(okal::Size address) const;

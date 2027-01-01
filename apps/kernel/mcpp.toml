@@ -6,6 +6,8 @@ description = "okal as the kernel of a machine: programs in address spaces of th
 license     = "Apache-2.0"
 authors     = ["mcpplibs"]
 repo        = "https://github.com/openkal-org/okal"
+# `operator new' is the kernel's own (src/heap.cpp).
+provides    = ["freestanding-allocator"]
 
 [targets.kernel]
 kind = "bin"
@@ -13,8 +15,9 @@ main = "src/main.cpp"
 
 [dependencies]
 mcpplibs.okal = { path = "../.." }
-mcpplibs.okal-names = { path = "../../modules/names" }
-mcpplibs.okal-machine = { path = "../../modules/machine" }
+
+mcpplibs.okal-base = { path = "../../platform/base" }
+mcpplibs.std-freestanding-nolibc = { git = "https://github.com/mcpplibs/std-freestanding-nolibc", rev = "daf9216835c6396fb40dae97a9f1fc1e46166d2c" }
 openarch = { git = "https://github.com/openlifa/openarch", rev = "35b7402fb4c8102c50bf26d19fa830436655d3b1", default-features = false, features = ["backend-x86-64"] }
 
 [build]
@@ -22,4 +25,4 @@ openarch = { git = "https://github.com/openlifa/openarch", rev = "35b7402fb4c810
 flags = [{ glob = "src/entries.cpp", cxxflags = ["-fno-stack-protector", "-fno-sanitize=all"] }]
 
 [target.'cfg(os = "okal")']
-platform = { path = "../../modules/platform" }
+platform = { path = "../../platform" }

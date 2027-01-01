@@ -1,5 +1,5 @@
 module okal;
-import std;
+import okal.library;
 import :connections;
 import :files;
 import :guest;

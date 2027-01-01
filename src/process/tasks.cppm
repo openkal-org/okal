@@ -1,6 +1,6 @@
 // openkal.task: a task is a worker of its own over the program's memory.
 export module okal:tasks;
-import std;
+import okal.library;
 import :process;
 import :types;
 

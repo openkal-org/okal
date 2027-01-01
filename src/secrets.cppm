@@ -1,7 +1,7 @@
 // openkal.secret: what the keeper has a store of for its user. The kernel keeps nothing of it: an
 // operation is asked of it, and the task waits for the answer.
 export module okal:secrets;
-import std;
+import okal.library;
 import :process;
 import :types;
 

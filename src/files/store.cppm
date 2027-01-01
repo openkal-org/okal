@@ -7,7 +7,7 @@
 // needed. One worker does all reading and writing (`run'); it holds the lock only to see what there
 // is to do and to say that it was done.
 export module okal:store;
-import std;
+import okal.library;
 import :port;
 import :object;
 import :process;

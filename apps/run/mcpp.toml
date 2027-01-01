@@ -1,0 +1,21 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal-run"
+version     = "0.1.0"
+description = "Runs a program of okal in a virtual machine of its own: on the kernel, with its files, and with its status"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+
+[dependencies]
+mcpplibs.os = "0.4.19"
+
+[targets.okal-run]
+kind = "bin"
+main = "src/main.cpp"
+
+[targets.run]
+kind = "lib"
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"

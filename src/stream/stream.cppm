@@ -1,7 +1,7 @@
 // What bytes go through: the ends of a pipe, a terminal, whatever the keeper put there, an open
 // file.
 export module okal:stream;
-import std;
+import okal.library;
 import :object;
 import :process;
 import :types;

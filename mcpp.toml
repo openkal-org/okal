@@ -11,11 +11,24 @@ repo        = "https://github.com/openkal-org/okal"
 mcpplibs.openkal = "0.27.7"
 
 [build]
-sources = ["src/**/*.cppm", "src/**/*.cpp"]
+sources = ["src/*", "src/files/*", "src/memory/*", "src/process/*", "src/stream/*"]
+
+# The kernel has no C library below it on a machine, and of the C++ library what needs none.
+[target.'cfg(os = "okal")'.build]
+sources = ["src/library/subset.cppm"]
+[target.'cfg(os = "okal")'.dependencies]
+mcpplibs.std-freestanding = { git = "https://github.com/mcpplibs/std-freestanding", rev = "d9a1063d25aaa2c8e190e8ce9b0b938303dc0e0a", features = ["nolibc", "bodies"] }
+[target.'cfg(not(os = "okal"))'.build]
+sources = ["src/library/whole.cppm"]
 
 [targets.okal]
 kind = "lib"
 
-# What another repository may depend on by its name. Each is built and tested in its own directory.
-[workspace]
-members = ["modules/linked", "modules/names", "modules/native"]
+[features]
+native = { sources = ["src/native/*"], description = "the port to one program of Linux, for the tests" }
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+
+[test]
+features = ["native"]

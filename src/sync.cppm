@@ -4,7 +4,7 @@
 // being ended; that is done only after the task was marked (`retire'), so a marked holder has
 // changed nothing and the lock is taken from it.
 export module okal:sync;
-import std;
+import okal.library;
 import :port;
 import :types;
 

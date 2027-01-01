@@ -1,7 +1,7 @@
 // What every program finds at one address: openkal's functions, each of which asks the kernel, and
 // a table of their names, by which a program is bound to them as it starts.
 export module kernel.entries;
-import std;
+import okal.library;
 import kernel.space;
 import okal;
 

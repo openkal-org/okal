@@ -1,7 +1,7 @@
 // Pages of files that programs have in their memory. Every program that has the same part of a file
 // has the same page; it stays for the next one, as long as there is memory enough.
 export module kernel.files;
-import std;
+import okal.library;
 import okal;
 
 export namespace kernel {

@@ -1,7 +1,7 @@
 // The files a machine is started with: an archive that its loader brought beside the kernel, as
 // Linux has its initial files (cpio, `newc').
 export module kernel.archive;
-import std;
+import okal.library;
 
 export namespace kernel {
 

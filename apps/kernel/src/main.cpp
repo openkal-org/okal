@@ -1,11 +1,12 @@
 // okal as the kernel of a machine. What its loader brought beside it is its files; the words it was
 // given are the first program and its arguments, and the machine ends with that one.
-#include <okal/base.h>
-#include <openkal/env.h>
-import std;
+import okal.library;
+import openkal.env;
 import kernel.archive;
+import kernel.console;
 import kernel.programs;
 import okal;
+import okal.base;
 
 namespace {
 
@@ -44,7 +45,7 @@ void put(const kernel::Member& member) {
         control::close_file(file);
     }
     if (error)
-        std::println("okal: {} cannot be put in place: error {}", path, error);
+        kernel::say(path, " cannot be put in place: error ", error);
 }
 
 std::vector<std::string> words() {
@@ -71,23 +72,23 @@ int run(const std::vector<std::string>& line) {
     if (!error)
         error = kernel::programs::begin(program);
     if (error) {
-        std::println("okal: {} cannot be started: error {}", line.front(), error);
+        kernel::say(line.front(), " cannot be started: error ", error);
         return 1;
     }
     if (const int status = kernel::programs::keep(program))
-        std::println("okal: {} ended with {}", line.front(), status);
+        kernel::say(line.front(), " ended with ", status);
     return 0;
 }
 
 }  // namespace
 
-int main() {
+extern "C" int main() {
     const auto [at, size] = base::brought();
     if (!kernel::each_member({reinterpret_cast<const std::byte*>(at), size}, put) && size)
-        std::println("okal: what was brought beside the kernel is no archive that is whole");
+        kernel::say("what was brought beside the kernel is no archive that is whole");
     const std::vector<std::string> line = words();
     if (line.empty()) {
-        std::println("okal: no program is named to be started");
+        kernel::say("no program is named to be started");
         return 1;
     }
     kernel::programs::prepare(g_loader);

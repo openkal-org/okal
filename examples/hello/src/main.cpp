@@ -1,4 +1,4 @@
-// What a program may use on a machine with no system below it.
+// What a program may use on okal, or on a machine where it is its own kernel.
 import std;
 
 namespace {
@@ -11,8 +11,7 @@ int main(int count, char** words) {
     using namespace std::chrono;
     std::vector<int> some{3, 1, 2};
     std::ranges::sort(some);
-    std::println("a machine with no system: {}, {} words, the last is {}", some, count,
-                 words[count - 1]);
+    std::println("sorted: {}; {} words, the last is {}", some, count, words[count - 1]);
     try {
         throw std::runtime_error("caught");
     } catch (const std::exception& error) {

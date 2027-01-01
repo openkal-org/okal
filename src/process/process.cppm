@@ -1,6 +1,6 @@
 // Programs and their tasks, and how a task waits.
 export module okal:process;
-import std;
+import okal.library;
 import :object;
 import :space;
 import :sync;
@@ -144,7 +144,7 @@ struct Process : Object {
     std::vector<std::string> arguments;
     std::vector<std::pair<std::string, std::string>> variables;
     std::string image;
-    std::string system = "web";
+    std::string system = "okal";
     bool off_network = false;  // it opens no endpoint at an address
     // The file it is started from, while that is read, and for its loader after; and what came of
     // it.

@@ -3,7 +3,7 @@
 // A pointer or a length of a program is 64 bits wide and names memory of 32: one whose upper half
 // is not zero is refused where it is used (`port::read' and `port::write' look at the whole of it).
 export module okal:guest;
-import std;
+import okal.library;
 import :port;
 import :types;
 

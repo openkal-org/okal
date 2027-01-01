@@ -2,7 +2,7 @@
 // terminals. Called by the keeper's one worker, except where a function says that a task's worker
 // does.
 export module okal:control;
-import std;
+import okal.library;
 import :space;
 import :types;
 
@@ -88,6 +88,8 @@ void way_came(unsigned passage, Bytes bytes, const Address& from);
 unsigned new_program();
 void argument(unsigned program, Bytes value);
 void variable(unsigned program, Bytes name, Bytes value);
+// What it is told that the system's name is, by which it chooses the conventions it follows.
+void system(unsigned program, Bytes name);
 // The first is the directory the program is started in.
 void directory(unsigned program, Bytes name, Bytes path);
 void image(unsigned program, Bytes name);

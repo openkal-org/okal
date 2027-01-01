@@ -1,18 +1,18 @@
-module;
-#include <okal/base.h>
-#include <openarch/abi.h>
-#include <openkal/random.h>
-#include <openkal/stream.h>
-#include <openkal/task.h>
-#include <openkal/time.h>
-
 module kernel.programs;
-import std;
+import mcpplibs.openarch;
+import openkal.random;
+import openkal.stream;
+import openkal.task;
+import openkal.time;
+import okal.library;
+import kernel.console;
 import kernel.entries;
 import kernel.files;
+import kernel.heap;
 import kernel.pages;
 import kernel.space;
 import okal;
+import okal.base;
 import okal.names;
 
 namespace kernel::programs {
@@ -51,14 +51,21 @@ struct Runner {
     unsigned program;
     AddressSpace* space;
     struct alignas(64) State {
-        std::array<std::byte, 4096> bytes;
+        std::array<std::byte, 3072> bytes;
     };
+    // The kernel's own stack is used further with each of them.
+    static constexpr std::size_t kDeepest = 16;
     std::vector<std::unique_ptr<State>> states;
     std::size_t depth = 0;
 
+    // Null where there is no memory for them. Those of the first are there from the beginning.
     void* deeper() {
-        if (depth == states.size())
-            states.push_back(std::make_unique<State>());
+        if (depth == states.size()) {
+            std::unique_ptr<State> state(new (std::nothrow) State);
+            if (!state)
+                return nullptr;
+            states.push_back(std::move(state));
+        }
         return states[depth++]->bytes.data();
     }
 };
@@ -67,6 +74,12 @@ struct Runner {
 void turn_to(base::Task& next) {
     if (next.owner)
         static_cast<Runner*>(next.owner)->space->use();
+}
+
+// Of the function that is called in the program.
+arch::user_register argument(int which) {
+    return static_cast<arch::user_register>(std::to_underlying(arch::user_register::argument) +
+                                            which);
 }
 
 Runner* here() {
@@ -114,22 +127,24 @@ void forget(unsigned program) {
 }
 
 // Said on the machine's console, for nobody else knows where it was.
-void report(const arch_trap_frame& why, const void* state) {
+std::string name_here() {
     std::array<char, 200> image;
-    const std::size_t size =
-        std::min(image.size(), okal::control::led_to(here()->program, image.data(), image.size()));
-    std::println("okal: {} failed at {:#x}, address {:#x}, stack {:#x}, trap {}",
-                 std::string_view(image.data(), size), why.pc, why.addr,
-                 arch_user_get(state, ARCH_USER_STACK), why.cause);
+    return {image.data(),
+            std::min(image.size(),
+                     okal::control::led_to(here()->program, image.data(), image.size()))};
+}
+void report(const arch::trap_frame& why, const void* state) {
+    say(name_here(), " failed at ", Hex{why.pc}, ", address ", Hex{why.addr}, ", stack ",
+        Hex{arch::get(state, arch::user_register::stack)}, ", trap ", why.cause);
 }
 
-int cause_of(int trap) {
+int cause_of(arch::trap_kind trap) {
     switch (trap) {
-        case ARCH_TRAP_PAGE_FAULT:
-        case ARCH_TRAP_UNALIGNED:
+        case arch::trap_kind::page_fault:
+        case arch::trap_kind::unaligned:
             return okal::cause::memory;
-        case ARCH_TRAP_BREAKPOINT:
-        case ARCH_TRAP_ILLEGAL:
+        case arch::trap_kind::breakpoint:
+        case arch::trap_kind::illegal:
             return okal::cause::illegal;
         default:
             return okal::cause::arithmetic;
@@ -138,31 +153,41 @@ int cause_of(int trap) {
 
 // --- calls
 
-// What a program calls, with the eight arguments each of them is given, and the address of those
+// Each function is given so many arguments, whether it has them or not, and the address of those
 // that follow.
+constexpr unsigned kArguments = 8;
+
+// How far from a caller's stack those are: behind where the call returns to, and what of the eight
+// is not in registers.
+Size further() {
+    const auto registers = static_cast<unsigned>(arch::user_arguments());
+    return static_cast<Size>(arch::user_stack_arguments()) +
+           (kArguments > registers ? kArguments - registers : 0) * sizeof(Word);
+}
+
+// What a program calls.
 Word call(const okal::names::Name& name, const void* state) {
-    constexpr unsigned kArguments = 8;
     std::array<Word, kArguments> arguments{};
-    const auto registers = static_cast<unsigned>(arch_user_arguments());
-    const Size stack =
-        arch_user_get(state, ARCH_USER_STACK) + static_cast<Size>(arch_user_stack_arguments());
+    const auto registers = static_cast<unsigned>(arch::user_arguments());
+    const Size stack = arch::get(state, arch::user_register::stack) +
+                       static_cast<Size>(arch::user_stack_arguments());
     for (unsigned at = 0; at < kArguments; ++at)
         if (at < registers)
-            arguments[at] =
-                static_cast<Word>(arch_user_get(state, ARCH_USER_ARGUMENT + static_cast<int>(at)));
+            arguments[at] = static_cast<Word>(arch::argument(state, static_cast<int>(at)));
     // A call that has fewer finds whatever lies there, and does not look at it.
     if (registers < kArguments)
         own().read(&arguments[registers], stack, (kArguments - registers) * sizeof(Word));
-    const Size others =
-        stack + (kArguments > registers ? kArguments - registers : 0) * sizeof(Word);
+    const Size others = arch::get(state, arch::user_register::stack) + further();
     const auto [a, b, c, d, e, f, g, h] = arguments;
     return name.function(a, b, c, d, e, f, g, h, static_cast<Word>(others));
 }
 
 // A page is there now that was not, or not so; with the lock, for it may be a file's.
-bool mend(Size address) {
+AddressSpace::Mended mend(Size address) {
+    using enum AddressSpace::Mended;
     const okal::Outside lock(here()->slot);
-    return own().mend(address) || (let_go_filed() && own().mend(address));
+    const AddressSpace::Mended first = own().mend(address);
+    return first == no_memory && let_go_filed() ? own().mend(address) : first;
 }
 
 // Goes on with the program until the call that began here returns.
@@ -170,32 +195,40 @@ Word run(void* state) {
     const std::span<const okal::names::Name> names = okal::names::all();
     for (;;) {
         base::before_program();
-        arch_trap_frame why{};
-        arch_user_run(state, &why);
-        switch (why.kind) {
-            case ARCH_TRAP_CALL:
+        arch::trap_frame why{};
+        arch::run_user(state, why);
+        switch (arch::kind_of(why)) {
+            case arch::trap_kind::call:
                 {
-                    const Size number = arch_user_get(state, ARCH_USER_NUMBER);
+                    const Size number = arch::get(state, arch::user_register::number);
                     if (number == entries::kReturned)
-                        return static_cast<Word>(arch_user_get(state, ARCH_USER_ARGUMENT));
+                        return static_cast<Word>(arch::get(state, arch::user_register::argument));
                     if (number >= names.size())
                         fail(okal::cause::illegal);
-                    arch_user_set(state, ARCH_USER_RESULT,
-                                  static_cast<Size>(call(names[number], state)));
+                    arch::set(state, arch::user_register::result,
+                              static_cast<Size>(call(names[number], state)));
                     break;
                 }
-            case ARCH_TRAP_INTERRUPT:
+            case arch::trap_kind::interrupt:
                 base::interrupted(why);
                 if (own().over)
                     okal::port::leave();
                 break;
-            case ARCH_TRAP_PAGE_FAULT:
-                if (mend(why.addr))
-                    break;
+            case arch::trap_kind::page_fault:
+                switch (mend(why.addr)) {
+                    case AddressSpace::Mended::yes:
+                        continue;
+                    case AddressSpace::Mended::no_memory:
+                        say(name_here(), " is ended, for there is no memory for it at ",
+                            Hex{why.addr});
+                        fail(okal::cause::ended);
+                    case AddressSpace::Mended::not_allowed:
+                        break;
+                }
                 [[fallthrough]];
             default:
                 report(why, state);
-                fail(cause_of(why.kind));
+                fail(cause_of(arch::kind_of(why)));
         }
     }
 }
@@ -210,15 +243,36 @@ void begin_task(void* given) {
     okal::port::leave();
 }
 
-void start_task(unsigned program, unsigned slot) {
-    constexpr Size kStack = Size{128} << 10;
-    AddressSpace* const space = space_of(program);
-    auto* const runner = new Runner{.slot = slot, .program = program, .space = space};
-    base::Task* const task = base::start(begin_task, runner, kStack);
-    if (!task)
-        throw std::bad_alloc();
-    base::let_go(*task);
-    ++space->tasks;
+// What is ready to run a task of a program, before there is one.
+struct Drop {
+    void operator()(base::Task* task) const {
+        delete static_cast<Runner*>(task->argument);
+        base::drop(*task);
+    }
+};
+using Ready = std::unique_ptr<base::Task, Drop>;
+
+Ready ready(unsigned program, AddressSpace& space) {
+    // The suite uses 10 KiB at most, and calls within calls half a KiB each.
+    constexpr Size kStack = Size{32} << 10;
+    if (heap::is_short())
+        return {};
+    auto runner = std::make_unique<Runner>(Runner{.program = program, .space = &space});
+    if (!runner->deeper())
+        return {};
+    runner->depth = 0;
+    Ready task(base::make(begin_task, runner.get(), kStack));
+    if (task)
+        runner.release();
+    return task;
+}
+
+void start(Ready task, unsigned slot) {
+    auto& runner = *static_cast<Runner*>(task->argument);
+    runner.slot = slot;
+    ++runner.space->tasks;
+    base::start(*task);
+    base::let_go(*task.release());
 }
 
 // What is put into a program's memory as it is: its own file, or the loader, which reads that.
@@ -290,7 +344,10 @@ int place(const Whole& file, AddressSpace& space, Flat& flat) {
 }
 
 int try_begin(unsigned program) {
-    auto space = std::make_unique<AddressSpace>();
+    auto space = AddressSpace::make();
+    Ready task = space ? ready(program, *space) : Ready();
+    if (!task)
+        return okal::kNoMemory;
     Flat flat{};
     if (const int error = place(is_image(program) ? loader() : own_file(program), *space, flat))
         return error;
@@ -299,24 +356,25 @@ int try_begin(unsigned program) {
     if (!slot)
         return okal::kNoMemory;
     spaces().emplace(program, std::move(space));
-    start_task(program, slot);
+    start(std::move(task), slot);
     return okal::kOk;
 }
 
 void begin_copy(unsigned program, unsigned from) {
-    auto space = std::make_unique<AddressSpace>();
+    auto space = AddressSpace::make();
+    Ready task = space ? ready(program, *space) : Ready();
     AddressSpace* const original = space_of(from);
-    if (!original || !space->copy(*original))
+    if (!original || !task || !space->copy(*original))
         return okal::control::refused(program, okal::kNoMemory);
     const unsigned slot = okal::control::begin_copy(program);
     if (!slot)
         return okal::control::refused(program, okal::kNoMemory);
     spaces().emplace(program, std::move(space));
-    start_task(program, slot);
+    start(std::move(task), slot);
 }
 
 // What programs wrote, as far as it goes to the keeper.
-void say() {
+void hand_over() {
     std::array<char, 4096> some;
     unsigned outlet = 0;
     while (const std::size_t size = okal::control::output(some.data(), some.size(), outlet)) {
@@ -341,18 +399,14 @@ void later(std::function<void()> what) {
 
 void prepare(std::span<const std::byte> loader) {
     g_loader = loader;
-    if (arch_user_bytes() > sizeof(Runner::State))
-        throw std::length_error("a program has more registers here than there is room for");
+    if (arch::user_bytes() > sizeof(Runner::State))
+        heap::fail();
     base::on_switch(turn_to);
     entries::begin();
 }
 
 int begin(unsigned program) {
-    try {
-        return try_begin(program);
-    } catch (const std::bad_alloc&) {
-        return okal::kNoMemory;
-    }
+    return try_begin(program);
 }
 
 int keep(unsigned program) {
@@ -423,6 +477,9 @@ bool port::map(unsigned program, Size begin, Size size, std::shared_ptr<Paged> f
     space->map(begin, whole(size), std::move(from), at);
     return true;
 }
+bool port::is_short() {
+    return heap::is_short();
+}
 bool port::memory(Size& all, Size& free) {
     all = Pages::all();
     free = Pages::free();
@@ -459,13 +516,21 @@ void port::wake(std::uint32_t& word, unsigned count) {
 
 Word port::enter(Size address, Word first, Word second, Size stack) {
     Runner& runner = *here();
+    if (runner.depth == Runner::kDeepest)
+        fail(cause::memory);
     void* const state = runner.deeper();
-    arch_user_init(state, entries::caller(), stack, address);
-    arch_user_set(state, ARCH_USER_ARGUMENT + 1, static_cast<Size>(first));
-    arch_user_set(state, ARCH_USER_ARGUMENT + 2, static_cast<Size>(second));
+    if (!state)
+        fail(cause::ended);
+    arch::init_user(state, entries::caller(), stack, address);
+    arch::set(state, argument(1), static_cast<Size>(first));
+    arch::set(state, argument(2), static_cast<Size>(second));
     const Word result = run(state);
     --runner.depth;
     return result;
+}
+
+Size port::beneath(Size arguments) {
+    return arguments - further();
 }
 
 // A task's stack is as long as it was asked to be, and no call is handed on.
@@ -477,8 +542,12 @@ void port::leave() {
     end_here();
 }
 
-void port::start(unsigned slot) {
-    start_task(here()->program, slot);
+bool port::start(unsigned slot) {
+    Ready task = ready(here()->program, own());
+    if (!task)
+        return false;
+    kernel::programs::start(std::move(task), slot);
+    return true;
 }
 
 void port::spawn(unsigned process) {
@@ -509,7 +578,7 @@ void port::ended(unsigned process, int status, int terminated) {
 }
 
 void port::output() {
-    later(say);
+    later(hand_over);
 }
 // No way leads out of this machine yet, and nobody keeps its secrets.
 void port::outside(unsigned) {}

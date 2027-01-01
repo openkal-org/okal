@@ -1,5 +1,5 @@
 module okal;
-import std;
+import okal.library;
 import :port;
 import :object;
 import :process;
@@ -45,6 +45,15 @@ void Node::was_changed() {
 }
 
 // --- contents ------------------------------------------------------------------------------------
+
+namespace {
+
+// Whether there are so many bytes for the kernel in one piece.
+bool is_room(Size bytes) {
+    return std::unique_ptr<std::byte[]>(new (std::nothrow) std::byte[bytes]) != nullptr;
+}
+
+}  // namespace
 
 Ref<Block> Block::of(Size room) {
     if (!volume().use(room))
@@ -240,6 +249,13 @@ int Contents::resize(Size size) {
     // Parts take room before anything is in them.
     const Size count = (size + kPart - 1) / kPart;
     const Size had = parts_.size();
+    if (count > parts_.capacity()) {
+        // Their list lies in one piece of memory, which there may not be for a large file.
+        const Size room = std::max<Size>(count, parts_.capacity() / 2 * 3);
+        if (!is_room(room * sizeof(Part)))
+            return kNoSpace;
+        parts_.reserve(room);
+    }
     if (count > had && !volume().use((count - had) * sizeof(Part)))
         return kNoSpace;
     for (Size index = count; index < had; ++index)

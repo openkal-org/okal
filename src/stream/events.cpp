@@ -1,5 +1,5 @@
 module okal;
-import std;
+import okal.library;
 import :connections;
 import :events;
 import :files;
@@ -255,6 +255,7 @@ int submit(Guard& guard, Word queue, Events::Operation operation) {
     Events* const events = events_of(guard, queue);
     if (!events || !operation.object)
         return kInvalid;
+    guard.process().handles.submit(operation.number);
     return events->submit(std::move(operation));
 }
 

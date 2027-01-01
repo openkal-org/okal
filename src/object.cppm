@@ -1,6 +1,6 @@
 // What programs hold: objects with holders counted, and each program's table of handles.
 export module okal:object;
-import std;
+import okal.library;
 import :types;
 
 export namespace okal {
@@ -92,28 +92,37 @@ public:
     Kind* find(Handle kind, Word number) const {
         return static_cast<Kind*>(find(kind, number));
     }
+    // Is given each object of that kind.
     template <class Kind>
-    std::vector<Kind*> all(Handle kind) const {
-        std::vector<Kind*> found;
-        for (const Place& place : places_)
-            if (place.kind == kind)
-                found.push_back(static_cast<Kind*>(place.object.get()));
-        return found;
+    void each(Handle kind, const auto& what) const {
+        for (std::size_t at = 0, left = count_[std::to_underlying(kind)]; left; ++at)
+            if (places_[at].kind == kind)
+                what(static_cast<Kind&>(*places_[at].object)), --left;
     }
+    // Something was submitted to a queue by this number; whether that was ever so. Whoever ends a
+    // handle looks for it in every queue, of which there may be very many.
+    void submit(Word number);
+    bool was_submitted(Word number) const;
     // What the number was, and it is none any more.
     Ref<Object> remove(Handle kind, Word number);
-    std::vector<Ref<Object>> remove_all();
+    void remove_all();
     void remove_all(Handle kind);
 private:
     struct Place {
         Handle kind = Handle::none;
-        std::uint32_t given = 0;
+        std::uint32_t given : 31 = 0;
+        std::uint32_t is_submitted : 1 = false;
         Ref<Object> object;
     };
     static constexpr unsigned kPlaceBits = 24;
-    const Place* at(Handle kind, Word number) const;
-    std::vector<Place> places_;
-    std::vector<std::uint32_t> free_;
+    static constexpr std::uint32_t kNone = ~std::uint32_t{0};
+    std::uint32_t at(Word number) const;  // or `kNone'
+    std::uint32_t at(Handle kind, Word number) const;
+    Ref<Object> take(std::uint32_t index);
+    // A program may have very many, and no memory is needed for all of them in one piece.
+    std::deque<Place> places_;
+    std::deque<std::uint32_t> free_;
+    std::array<std::uint32_t, 16> count_{};  // of each kind
 };
 
 }  // namespace okal

@@ -1,5 +1,5 @@
 module okal;
-import std;
+import okal.library;
 import :guest;
 import :port;
 import :memory;
@@ -35,8 +35,11 @@ int start(Guard& guard, Word entry, Word argument, Word stack_size, Word out) {
         end_task(*task);
         return kInvalid;
     }
+    if (!port::start(task->slot)) {
+        end_task(*task);
+        return kNoMemory;
+    }
     process.started.emplace(task->identity, Ref(task));
-    port::start(task->slot);
     return kOk;
 }
 

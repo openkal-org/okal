@@ -1,8 +1,7 @@
-module;
-#include <openarch/abi.h>
-
 module kernel.entries;
-import std;
+import mcpplibs.openarch;
+import okal.library;
+import kernel.heap;
 import kernel.pages;
 import kernel.space;
 import okal;
@@ -38,21 +37,21 @@ void begin() {
     const Size gates = kTable + (names.size() + 1) * sizeof(Entry);
     const Size texts = gates + names.size() * kGate;
     std::vector<std::byte> bytes(texts);
-    arch_user_gate(bytes.data(), kReturned);
+    arch::write_gate(bytes.data(), kReturned);
     std::memcpy(bytes.data() + kCaller, reinterpret_cast<const void*>(&call_and_return),
                 kCallerSize);
     for (std::size_t index = 0; index < names.size(); ++index) {
         const std::string_view name = names[index].name;
         const Entry entry{kPlace + bytes.size(), kPlace + gates + index * kGate};
         std::memcpy(bytes.data() + kTable + index * sizeof entry, &entry, sizeof entry);
-        arch_user_gate(bytes.data() + gates + index * kGate, static_cast<unsigned>(index));
+        arch::write_gate(bytes.data() + gates + index * kGate, static_cast<unsigned>(index));
         const auto* const letters = reinterpret_cast<const std::byte*>(name.data());
         bytes.insert(bytes.end(), letters, letters + name.size() + 1);
     }
     for (Size at = 0; at < bytes.size(); at += kPage) {
         std::byte* const page = Pages::take();
         if (!page)
-            throw std::bad_alloc();
+            heap::fail();
         std::memcpy(page, bytes.data() + at, std::min<Size>(kPage, bytes.size() - at));
         pages().push_back(page);
     }

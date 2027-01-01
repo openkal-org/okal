@@ -1,0 +1,19 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal-calls"
+version     = "0.1.0"
+description = "openkal for the loader of images on okal: each function asks the kernel, and is found by its name as the program starts"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+provides    = ["mcpp:kernel-abi=openkal"]
+
+[kernel-abi]
+provides-interfaces = ["openkal.abort", "openkal.conn", "openkal.datagram", "openkal.env", "openkal.event", "openkal.exec", "openkal.fs", "openkal.map", "openkal.memory", "openkal.process", "openkal.prof", "openkal.random", "openkal.region", "openkal.secret", "openkal.space", "openkal.stream", "openkal.task", "openkal.terminal", "openkal.time", "openkal.timeout"]
+
+[dependencies]
+openkal = "^0.27.0"
+
+[build]
+# What runs before its functions are found may call none of them.
+flags = [{ glob = "src/*.cpp", cxxflags = ["-fno-exceptions", "-fno-rtti", "-fno-stack-protector"] }]

@@ -1,0 +1,18 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal-tests"
+version     = "0.1.0"
+description = "Cases that run on okal itself, in a virtual machine of their own"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+mcpplibs.openkal = "0.27.8"
+
+# They are images of openkal as any other; here each has a machine of its own. `okal-run' takes the
+# kernel and the loader that OKAL_KERNEL and OKAL_LOADER name (tools/check.sh).
+[target.x86_64-openkal]
+platform = "openkal-platform@0.34.8"
+runner   = ["okal-run", "--memory", "64M", "{}"]

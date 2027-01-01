@@ -1,5 +1,5 @@
 module okal;
-import std;
+import okal.library;
 import :files;
 import :guest;
 import :port;
@@ -637,11 +637,13 @@ Size birth() {
     return when;
 }
 
+constexpr std::string_view kReference = "okal:";
 std::string reference_to(const Unit& unit) {
     // Not `std::format', which would make this module four times as large.
     std::array<char, 32> digits;
     const auto end = std::to_chars(digits.data(), digits.data() + digits.size(), birth(), 16).ptr;
-    return "web:" + std::string(digits.data(), end) + ":" + std::to_string(unit.number);
+    return std::string(kReference) + std::string(digits.data(), end) + ":" +
+           std::to_string(unit.number);
 }
 
 struct Referred {
@@ -649,10 +651,9 @@ struct Referred {
     unsigned number = 0;
 };
 Referred referred(std::string_view reference) {
-    constexpr std::string_view kBegins = "web:";
-    if (!reference.starts_with(kBegins))
+    if (!reference.starts_with(kReference))
         return {};
-    reference.remove_prefix(kBegins.size());
+    reference.remove_prefix(kReference.size());
     Size when = 0;
     unsigned number = 0;
     const char* const end = reference.data() + reference.size();

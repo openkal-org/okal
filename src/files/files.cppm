@@ -1,7 +1,7 @@
 // The files as a program has them: open files, directories with the rights they were given, and the
 // operations of openkal.fs and openkal.map.
 export module okal:files;
-import std;
+import okal.library;
 import :object;
 import :process;
 import :stream;

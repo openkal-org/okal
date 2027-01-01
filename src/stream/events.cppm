@@ -2,7 +2,7 @@
 // out by the task that waits at it: it has the program's memory, and nobody watches between two
 // waits.
 export module okal:events;
-import std;
+import okal.library;
 import :connections;
 import :object;
 import :process;

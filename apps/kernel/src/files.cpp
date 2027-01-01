@@ -1,5 +1,5 @@
 module kernel.files;
-import std;
+import okal.library;
 import kernel.pages;
 import okal;
 

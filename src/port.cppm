@@ -5,7 +5,7 @@
 // or comes from it passes here. None of these is called with a pointer a program gave without its
 // length.
 export module okal:port;
-import std;
+import okal.library;
 import :types;
 
 // Of no module, so that another one defines them.
@@ -51,6 +51,11 @@ export extern "C++" {
     // program has its own, and what is free of that is known here.
     bool memory(Size& all, Size& free);
 
+    // Whether the kernel itself has little memory left. Nothing is then made for a program, which
+    // is told so; what is under way goes on, and has enough for its end. `operator new' gives the
+    // kernel what was kept for that, and that with `std::nothrow' does not.
+    bool is_short();
+
     // --- time, and what nobody foresees
 
     // Nanoseconds: of a clock that only goes forward, and since 1970.
@@ -71,14 +76,18 @@ export extern "C++" {
     // Calls the program's function at an address; what it returns. Not to be called with the lock
     // held.
     Word enter(Size address, Word first, Word second, Size stack);
+    // From where a caller's stack is free downwards, whose further arguments lie at an address: a
+    // processor may keep there where the call returns to.
+    Size beneath(Size arguments);
     // Calls what lies at an address of the program as okbc put it there, a call that another worker
     // of the task had no more stack for; and has another worker do that (`control::carry_on').
     void resume(Size call);
     void deeper(unsigned slot, unsigned level);
     // Leaves the program's code and the kernel's: the calling task has nothing more to run.
     [[noreturn]] void leave();
-    // A task was made: something is to run it (`run_task').
-    void start(unsigned slot);
+    // A task was made: something is to run it (`run_task'). False where there is no memory for
+    // that.
+    bool start(unsigned slot);
 
     // --- programs; what is asked here is answered by `control', now or later
 

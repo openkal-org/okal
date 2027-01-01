@@ -23,7 +23,7 @@ by one interface, the **port**. Everything else is there once, so a program find
 | control | what the keeper asks of the kernel (`okal::control`) |
 | worker | whatever runs a task: a worker of a page, a thread, a processor's time as the scheduler gives it |
 
-## 2. Two layers
+## 2. Two layers, and how much of them
 
 | Layer | Interfaces | Needs |
 |---|---|---|
@@ -39,8 +39,35 @@ decides who runs. What is left to write for an architecture is its start, its cl
 is missing when the program is linked (openkal, clause 6.1), so a composition needs no name in openkal. These two names
 are okal's own.
 
-`base` is also what the kernel's own C and C++ library stands on: openkal-musl and openkal-llvm-runtime need no more.
-okal so is a program of openkal itself, and a place that has firmware's openkal can start it.
+A program that is its own kernel has a C and a C++ library over `base`: openkal-musl and openkal-llvm-runtime need no
+more. The kernel of many programs has neither *(built)*. Of the C++ library it uses the part that needs no system
+([std-freestanding](https://github.com/mcpplibs/std-freestanding)), without exceptions or types at run time.
+
+### How much of it
+
+A place takes what it needs by the features of okal's packages. There are five choices, and none of them changes what an
+interface means: what was left out is missing when a program is linked or started, or is an error.
+
+| Choice | From | over | to |
+|---|---|---|---|
+| how tasks run | in turns *(built)* | by priorities, the kernel's own work interrupted too | on several processors |
+| how programs are apart | one program *(built)* | by checks that a translation puts into the code, without an MMU | by address spaces *(built)* |
+| memory | fixed when the kernel is built | | given out by pages *(built)* |
+| interfaces | tasks, time, an end | those of `base` *(built)* | all of openkal *(built)* |
+| where drivers are | none *(built)* | in the kernel | in programs |
+
+Five levels have names and a limit of size. Each has the tasks of the one before it, by the same code, and adds to it. What
+checks the limits is planned.
+
+| Level | Has | For | Limit | Now |
+|---|---|---|---|---|
+| tasks | priorities, waiting at a word, a clock; no memory that is given out | sensors, control, microcontrollers | 3 KB | planned; a trial on 32-bit RISC-V is 1.1 KB with its program |
+| base | memory, streams, random numbers, arguments | one program | 16 KB | 12 KB on x86-64, with address spaces |
+| small | programs, files in memory, pipes | a device with one purpose | 150 KB | planned |
+| system | all of openkal but devices | virtual machines, containers | 300 KB | 287 KB |
+| whole | a disk and a network | machines of every kind | 500 KB | planned |
+
+The size is the code and the constants of a kernel that is built for speed, with nothing of a program.
 
 ## 3. The kernel *(built)*
 
@@ -53,6 +80,10 @@ okal so is a program of openkal itself, and a place that has firmware's openkal 
   lock is taken from it.
 - **Bytes of a program pass one place.** An address of a program is a number to the kernel. Only the port's `read`, `write`,
   `clear` and `load` take it, and check it. A wrong pointer is an error of the call.
+- **What runs out is an answer** *(built)*. A call for which there is no memory says so, whatever it was for, and what was
+  there stays. The kernel keeps a part for what it has begun (1 MiB on a machine), and a function that is going to make
+  something asks first whether that part is whole. On a machine of 64 MiB a program takes all there is of memory, pipes,
+  queues, files, tasks and programs, one after another; it has as much the second time, and other programs start.
 - **A kernel that fails says so.** Where a worker is stopped in the midst of a change nobody can go on. The machine ends,
   every program with it, and whoever waits for one learns why.
 
@@ -96,12 +127,16 @@ source, disks and a network as virtio, an arm64 or x86-64 kernel started as a Li
 - **A program is an ok image in an address space of its own.** The kernel reads no program's file as a program. It puts
   openkal-image's runner into the new space, as it is, and begins it there without rights; that reads the image and goes
   on as the program. The runner is the one every other system uses, built over openkal as any program is, without a change.
+- **A program is built for openkal, and for nothing else.** okal has a target of its own only for what is beneath programs: the
+  kernel, and the runner. A file that Linux runs by `okrun` is run here as it is.
 - **openkal is entered by names.** The kernel shows every program a few pages with a table of openkal's functions by their
   names; each asks the kernel by a trap. A program is bound by name as it starts, so the loader and the kernel need not be
   of one version.
 - **Memory is there once it is touched.** A page belongs to a program, to a program and its copy until one of them writes
   there, or to a file: whoever has the same part of the same file has the same page. What is asked for beyond what is free
   is refused where it is asked for, and not where it is touched.
+- **Memory in one piece is not needed.** What lies in one piece and is not there so is mapped from single pages, with a page
+  left out behind it. Every stack of the kernel lies so, 32 KiB each, and one that is too short is noticed at once.
 - **What runs is not written, and what is written does not run.** `openkal.exec` is the only way from one to the other.
 - **A task has a turn of 4 ms** where others wait. One processor is used so far, and what the kernel does is not interrupted.
 
@@ -118,6 +153,8 @@ openkal's, and on no driver. Where the driver is, the kernel does not know, and 
 
 - **One driver for both.** It is called, or told of an interrupt, and returns: it makes no task and does not wait. Whoever
   puts a machine together chooses the place.
+- **A request is submitted, and its end is told.** Nobody waits in a driver, so a kernel can have many requests on their way,
+  and one that is late is not one that failed.
 - **Where they are by default.** Disk, network card and console are in the kernel, which needs them first. Displays,
   sound, input and graphics are programs: the kernel gives them their device, and others use them as on every other system.
 - **A kernel that depends on a program for its disk** holds to rules. The driver comes from what the machine was started
@@ -152,11 +189,14 @@ machine is read only by the version that kept it; a volume by every later one.
 
 ## 8. How it is held to openkal
 
-- openkal's conformance suite decides, in every place. In a virtual machine all 557 observations it makes hold
-  (`tools/check-machine.sh`; 556 of it as an image that the loader starts), and 12 concern what is not claimed. What okal cannot do is an interface that is missing, a property or
-  an error, and never a third behaviour.
-- The kernel is ordinary C++. Linked with the port of `modules/native` it is an implementation of openkal within one
-  program, which its own tests and the suite run on.
+- openkal's conformance suite decides, in every place. In a virtual machine all 556 observations it makes hold, and 13
+  concern what is not claimed. What okal cannot do is an interface that is missing, a property or an error, and never a
+  third behaviour.
+- Cases of okal's own run on it as any program does (`tests/machine`): they are written with
+  [mtest](https://github.com/mcpp-community/mtest), built for openkal, and `okal-run` has a virtual machine for each file of
+  them, which takes a tenth of a second. What calls, files and programs cost is measured there as well.
+- The kernel is ordinary C++. With the feature `native` it is an implementation of openkal within one program of Linux,
+  which the cases of `tests` run on.
 - The store is written to a medium that records every write. The volume is read again from the state after each of them,
   with what was not flushed present, absent, present in part, and torn.
 - Linked into a page, the cases of openkal-web run over it in Node, WebKit, Firefox and Chromium.
@@ -170,3 +210,6 @@ machine is read only by the version that kept it; a volume by every later one.
 | a kernel in one worker that others send messages to | two wakings for every call, and a queue in front of everything |
 | the port as an object with virtual functions | every copy of a program's bytes would be an indirect call; there is one port in one program |
 | loading images in the kernel | the kernel would read files of strangers; the loader is there already and runs without rights |
+| a small kernel beside the large one | two schedulers and two meanings of waiting; the large one begins with the small one's tasks |
+| a target of okal's own for programs | each program would be built once more, and libraries would have to know okal |
+| a C library beneath the kernel | with one the kernel had 1152 KB in place of 287, for files, connections and locales that it has itself or does not use |

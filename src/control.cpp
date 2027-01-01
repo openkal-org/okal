@@ -1,5 +1,5 @@
 module okal;
-import std;
+import okal.library;
 import :connections;
 import :files;
 import :port;
@@ -413,6 +413,12 @@ void variable(unsigned program, Bytes name, Bytes value) {
     const Outside lock;
     if (Process* const process = process_of(program))
         process->variables.emplace_back(name.text(), value.text());
+}
+
+void system(unsigned program, Bytes name) {
+    const Outside lock;
+    if (Process* const process = process_of(program))
+        process->system = name.text();
 }
 
 void directory(unsigned program, Bytes name, Bytes path) {
