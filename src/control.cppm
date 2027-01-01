@@ -130,7 +130,8 @@ std::size_t translations(unsigned program, char* to, std::size_t room);
 std::size_t started_as(unsigned program, char* to, std::size_t room);
 // Where the start was refused: the name that a file led to and that has the error, if one did.
 std::size_t led_to(unsigned program, char* to, std::size_t room);
-void refused(unsigned program, int error);
+// False where the program was ended before it began: who started it was told that.
+bool refused(unsigned program, int error);
 // It was asked to end (`port::request').
 void requested(unsigned program);
 

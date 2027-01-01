@@ -373,17 +373,17 @@ void begin_copy(unsigned program, unsigned from) {
     Ready task = space ? ready(program, *space) : Ready();
     AddressSpace* const original = space_of(from);
     if (!original || !task)
-        return okal::control::refused(program, okal::kNoMemory);
+        return void(okal::control::refused(program, okal::kNoMemory));
     // Others run meanwhile, and the original is there to the end of it.
     ++original->tasks;
     const bool is_copied = space->copy(*original);
     --original->tasks;
     forget(from);
     if (!is_copied)
-        return okal::control::refused(program, okal::kNoMemory);
+        return void(okal::control::refused(program, okal::kNoMemory));
     const unsigned slot = okal::control::begin_copy(program);
     if (!slot)
-        return okal::control::refused(program, okal::kNoMemory);
+        return void(okal::control::refused(program, okal::kNoMemory));
     spaces().emplace(program, std::move(space));
     start(std::move(task), slot);
 }

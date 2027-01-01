@@ -432,12 +432,12 @@ int spawn(Guard& guard, const Start& start) {
         next.bound_to = own.number;
 
     port::spawn(next.number);
-    while (!next.begun)
+    while (!next.begun && !next.early)
         if (next.begun_queue.wait(guard, kForever) != Waited::woken) {
             // The caller is over before it was told; what it started is not its caller's any more.
             return kInvalid;
         }
-    if (*next.begun)
+    if (!next.early && *next.begun)
         return refused(*next.begun);
 
     if (how->flags & spawn::foreground) {
@@ -500,7 +500,7 @@ int start_copy(Guard& guard, Word entry, Word argument, Word stack, Word out) {
     while (!next.begun)
         if (next.begun_queue.wait(guard, kForever) != Waited::woken)
             return kInvalid;
-    if (*next.begun)
+    if (!next.early && *next.begun)
         return refused(*next.begun);
     return give_handle(guard, out, Handle::process, made<Held>(started, Held::How::started));
 }

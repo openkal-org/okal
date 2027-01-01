@@ -333,12 +333,8 @@ void Terminal::key(char byte) {
 }
 
 void Terminal::interrupted() {
-    if (!foreground)
-        return;
-    each_process([unit = foreground](Process& process) {
-        if (process.unit == unit)
-            request_end(process, cause::interrupted);
-    });
+    if (const auto unit = foreground)
+        each_of(*unit, [](Process& process) { request_end(process, cause::interrupted); });
 }
 
 Word Inlet::read(Guard& guard, Size to, Size size, Size until) {

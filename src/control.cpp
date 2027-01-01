@@ -424,6 +424,7 @@ unsigned new_program() {
     const Outside lock;
     const Ref<Process> process = new_process();
     process->unit = new_unit();
+    process->over = true;  // until it is begun
     return process->number;
 }
 
@@ -489,7 +490,7 @@ void stream(unsigned program, unsigned which, unsigned outlet) {
 unsigned begin_copy(unsigned program) {
     const Outside lock;
     Process* const process = process_of(program);
-    if (!process || !process->within)
+    if (!process || !process->within || process->early)
         return 0;
     Task* const task = new_task(*process);
     if (!task)
@@ -503,13 +504,15 @@ unsigned begin_copy(unsigned program) {
     process->over = false;
     process->begun = kOk;
     process->begun_queue.wake_all();
+    if (process->requested)
+        port::request(program);
     return task->slot;
 }
 
 unsigned begin(unsigned program, Size base, Size end, Size entry, Size limit) {
     const Outside lock;
     Process* const process = process_of(program);
-    if (!process)
+    if (!process || process->early)
         return 0;
     process->base = base;
     process->end = end;
@@ -617,13 +620,17 @@ std::size_t translations(unsigned program, char* to, std::size_t room) {
     return name.size();
 }
 
-void refused(unsigned program, int error) {
+bool refused(unsigned program, int error) {
     const Outside lock;
     Process* const process = process_of(program);
     if (!process)
-        return;
+        return false;
+    const bool is_told = !process->early;
     process->begun = error;
     process->begun_queue.wake_all();
+    if (!is_told)
+        forget_process(program);
+    return is_told;
 }
 
 void requested(unsigned program) {
