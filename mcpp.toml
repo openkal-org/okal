@@ -15,3 +15,7 @@ sources = ["src/**/*.cppm", "src/**/*.cpp"]
 
 [targets.okal]
 kind = "lib"
+
+# What another repository may depend on by its name. Each is built and tested in its own directory.
+[workspace]
+members = ["modules/linked", "modules/names", "modules/native"]
