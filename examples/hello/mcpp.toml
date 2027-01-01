@@ -9,6 +9,6 @@ main = "src/main.cpp"
 # As any program of openkal's (--target x86_64-openkal), which okal starts as Linux does; or as its own
 # kernel (--target x86_64-okal-musl).
 [target.x86_64-openkal]
-platform = "openkal-platform@0.34.8"
+platform = "openkal-platform@0.34.9"
 [target.'cfg(os = "okal")']
 platform = { path = "../../platform" }

@@ -46,7 +46,7 @@ if wants machine; then
   version=$(sed -n 's/^mcpplibs.openkal = "\(.*\)"$/\1/p' tests/machine/mcpp.toml) suite=target/openkal-$version
   [ -d "$suite" ] || {
     git clone --quiet --depth 1 --branch "$version" https://github.com/openkal-org/openkal "$suite"
-    printf '\n[target.x86_64-openkal]\nplatform = "openkal-platform@0.34.8"\n' >> "$suite/tests/cts/mcpp.toml"
+    printf '\n[target.x86_64-openkal]\nplatform = "openkal-platform@0.34.9"\n' >> "$suite/tests/cts/mcpp.toml"
   }
 
   # A kernel with these features is no larger than its level is to be, and what it says it has does what openkal says of

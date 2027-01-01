@@ -209,8 +209,8 @@ machine is read only by the version that kept it; a volume by every later one.
 
 ## 8. How it is held to openkal
 
-- openkal's conformance suite decides, in every place. In a virtual machine all 562 observations it makes hold, and the
-  338 that concern the kernel `small`. What okal cannot do is an interface that is missing, a property or an error, and never a
+- openkal's conformance suite decides, in every place. In a virtual machine all 565 observations it makes hold, and the
+  341 that concern the kernel `small`. What okal cannot do is an interface that is missing, a property or an error, and never a
   third behaviour.
 - Cases of okal's own run on it as any program does (`tests/machine`): they are written with
   [mtest](https://github.com/mcpp-community/mtest), built for openkal, and `okal-run` has a virtual machine for each file of
