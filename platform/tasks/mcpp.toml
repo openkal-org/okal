@@ -10,8 +10,19 @@ repo        = "https://github.com/openkal-org/okal"
 [dependencies]
 openkal = "^0.27.0"
 
+[build]
+sources = ["src/*"]
+
 [targets.okal-tasks]
 kind = "lib"
+
+# The level `tasks' of docs/design.md: openkal.abort, openkal.task and openkal.time for one program
+# on a processor of its own, in memory that is fixed as the program is built.
+[features]
+alone = { sources = ["src/alone/*"], description = "openkal for one program on a processor with nothing below it" }
+
+[feature-deps.alone]
+openarch = { git = "https://github.com/openlifa/openarch", rev = "efbfadbd2ae308baa9b742942675fd209fdf31a6" }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

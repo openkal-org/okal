@@ -14,7 +14,8 @@ flowchart TB
   base --> openarch(["openarch: the processor"]):::standard
   drivers -.-> openhal(["openhal: devices"]):::standard
   openarch --> machine["a virtual machine, x86-64"]:::place
-  openarch -.-> others["arm64, RISC-V, microcontrollers"]:::planned
+  openarch --> small["a microcontroller"]:::place
+  openarch -.-> others["arm64, RISC-V with programs apart"]:::planned
   openhal -.-> machine
   classDef programs fill:#f3f4f6,stroke:#6b7280,color:#111827
   classDef standard fill:#dce8df,stroke:#5b7a66,color:#1f3327
@@ -31,15 +32,15 @@ Blue is okal, green the standards it stands between, orange where it runs; what 
 | a web page ([openkal-web](https://github.com/openkal-org/openkal-web)) | runs Luban OS, mcpp's and LLVM's programs |
 | a virtual machine, x86-64 | programs in address spaces of their own; openkal's suite holds; no disk and no network yet |
 | one program that is its own kernel, x86-64 | `base` linked with it (`examples/hello`) |
+| a microcontroller, Cortex-M or RISC-V, in QEMU | tasks and time, under 3 KB with the program (`examples/tasks`) |
 
-How much of it a machine has is chosen, from tasks alone to all of openkal: [design](docs/design.md#how-much-of-it).
-Nothing is released, and what is described here changes without notice.
+How much of it a machine has is chosen ([design](docs/design.md#how-much-of-it)). Nothing is released, and all changes.
 
 ## Parts
 
-- `src/`: the system, C++23 modules. `platform/`: what lies beneath it on a machine (`base`), and how mcpp builds for it.
-- `apps/`: the kernel of a machine (`--features system` for all of it), the loader of images, and `okal-run`, which has a
-  virtual machine for each program.
+- `src/`: the system, C++23 modules. `platform/`: beneath it on a machine, `base` and `tasks`; and how mcpp builds for it.
+- `apps/`: the kernel of a machine (`--features system` for all of it), the loader of images, and `okal-run`, a virtual
+  machine for each program.
 
 ## Running and testing
 

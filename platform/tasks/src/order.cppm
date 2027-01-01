@@ -14,7 +14,7 @@ export namespace okal::tasks {
 using Time = kal_u64;
 inline constexpr Time kNever = ~Time{0};
 
-enum class Claim : unsigned char { urgent, usual, low, background };
+enum class Claim : unsigned char { usual, low, background, urgent };
 
 // So long a task runs where others could.
 inline constexpr Time kTurn = 4'000'000;
@@ -33,7 +33,7 @@ constexpr Time lateness(Claim claim) {
     return 0;
 }
 
-// What the order has of a task. It makes none and takes none away.
+// What the order has of a task, all zero before it begins. It makes none and takes none away.
 struct Entry {
     struct Links {
         Entry* next = nullptr;
@@ -42,10 +42,10 @@ struct Entry {
     Links line;     // among those that are ready, or that wait at words
     Links waiting;  // among those that wait for a time
     Time due = 0;
-    Time own_due = kNever;  // when it would be, where it was hastened
-    Time left = kTurn;      // of its turn
-    Time until = kNever;    // it waits for no longer than this
-    Time since = 0;         // it waits
+    Time own_due = 0;  // when it would be, where it was hastened, or never
+    Time left = 0;     // of its turn
+    Time until = 0;    // it waits for no longer than this
+    Time since = 0;    // it waits
     const kal_u32* word = nullptr;
     Claim claim = Claim::usual;
     bool is_ready = false;
@@ -85,6 +85,11 @@ private:
 template <unsigned kLines>
 class Order {
 public:
+    // It is a task from now on.
+    void begin(Entry& entry, Time now) {
+        entry.until = entry.own_due = kNever;
+        begin_turn(entry, now);
+    }
     // It may run from now on.
     void add(Entry& entry) {
         entry.is_ready = true;

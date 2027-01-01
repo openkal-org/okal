@@ -18,6 +18,7 @@ struct Task : Entry {
 };
 
 struct Machine {
+    static constexpr bool kInterrupted = false;
     static inline Time clock = 0, interrupt = kNever;
     static inline bool is_over = false;
 
@@ -47,6 +48,7 @@ class Processor {
 public:
     Processor() {
         Machine::clock = 0, Machine::interrupt = kNever, Machine::is_over = false;
+        scheduler.first(first_);
     }
     // Those that are not over are left where they are.
     ~Processor() {
@@ -94,7 +96,7 @@ private:
     Task first_;
     std::vector<std::unique_ptr<Task>> tasks_;
 public:
-    Scheduler<Machine, Task, 8> scheduler{first_};
+    Scheduler<Machine, Task, 8> scheduler;
 };
 
 constexpr Time kMillisecond = 1'000'000, kSecond = 1'000 * kMillisecond;
@@ -288,7 +290,7 @@ UTest
                         std::array<kal_u32, 4> words{};
                         Time worst = 0;
                         for (unsigned count = 0; count < kTasks; ++count) {
-                            const auto claim = static_cast<Claim>(1 + below(3));
+                            const auto claim = static_cast<Claim>(below(3));
                             processor.start(claim, [&, claim](Task& task) {
                                 for (;;) {
                                     switch (below(4)) {

@@ -1,0 +1,20 @@
+import mcpp;
+import std;
+
+// Where the program lies, and which machine of QEMU's runs it.
+int main() {
+    const std::string processor = mcpp::target_arch() ? mcpp::target_arch() : "";
+    const bool is_riscv = processor == "riscv64";
+    const char* const script = is_riscv ? "src/virt.ld" : "src/mps2.ld";
+    mcpp::link_script(script);
+    mcpp::rerun_if_changed(script);
+    const char* const package = mcpp::xpkg_dir("xim", is_riscv ? "qemu-riscv" : "qemu-arm");
+    if (!package || !*package)
+        return 0;
+    mcpp::runner(std::format("{}/bin/qemu-system-{}", package, is_riscv ? "riscv64" : "arm").c_str());
+    for (const char* const word : is_riscv ? std::vector{"-machine", "virt", "-bios", "none"}
+                                           : std::vector{"-machine", "mps2-an385", "-semihosting"})
+        mcpp::runner(word);
+    for (const char* const word : {"-nographic", "-no-reboot", "-kernel"})
+        mcpp::runner(word);
+}

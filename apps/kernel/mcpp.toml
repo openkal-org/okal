@@ -29,7 +29,7 @@ mcpplibs.okal = { path = "../.." }
 
 mcpplibs.okal-base = { path = "../../platform/base" }
 mcpplibs.std-freestanding-nolibc = { git = "https://github.com/mcpplibs/std-freestanding-nolibc", rev = "97e0f09d82e983433c05a6341b93f3c0e013e06f" }
-openarch = { git = "https://github.com/openlifa/openarch", rev = "fdb165daef5f85a8891ad49525d2f53eb993192a", default-features = false, features = ["backend-x86-64"] }
+openarch = { git = "https://github.com/openlifa/openarch", rev = "efbfadbd2ae308baa9b742942675fd209fdf31a6", default-features = false, features = ["backend-x86-64"] }
 
 [build]
 # What a program finds and runs is copied into its memory, so it may use nothing of the kernel's.

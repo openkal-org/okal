@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Checks what is here: tools/check.sh [format] [native] [machine]; without a word the first two, and the third where there
+# Checks what is here: tools/check.sh [format] [native] [small] [machine]; without a word all of them, the last where there
 # is a /dev/kvm. The tools are those of xlings.toml.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 here=$PWD
-asked=" ${*:-format native$([ -w /dev/kvm ] && echo " machine" || true)} "
+asked=" ${*:-format native small$([ -w /dev/kvm ] && echo " machine" || true)} "
 wants() { [[ $asked == *" $1 "* ]]; }
 
 # Builds a package: the file of its program.
@@ -23,6 +23,22 @@ fi
 if wants native; then
   for package in . platform/tasks apps/run; do (cd "$package" && mcpp test); done
 fi
+# The size of a program's code and constants, which is to be so many bytes at most.
+fits() {  # FILE BYTES
+  local size
+  size=$(size "$1" | awk 'NR == 2 { print $1 + $2 }')
+  echo "$(basename "$1"): $size bytes, $2 at most"
+  [ "$size" -le "$2" ]
+}
+
+if wants small; then
+  # Tasks alone, on processors with nothing below them: the cases, and the size of a sensor's program with its kernel.
+  for target in thumbv7m-none-eabi riscv64-none-elf; do
+    (cd tests/alone && mcpp run --profile release --target "$target")
+    (cd examples/tasks && mcpp run --profile release --target "$target")
+    fits "$(built examples/tasks okal-tasks-example "$target")" 3000
+  done
+fi
 if wants machine; then
   OKAL_LOADER=$(built apps/loader loader x86_64-okal-loader)
   PATH=$(dirname "$(built apps/run okal-run)"):$PATH
@@ -37,10 +53,8 @@ if wants machine; then
   # it, by openkal's own cases.
   holds() {  # FEATURES KILOBYTES OF_THE_SUITE
     ln -f "$(built apps/kernel kernel x86_64-okal-kernel ${1:+--features "$1"})" "$OKAL_KERNEL"
-    local size
-    size=$(size "$OKAL_KERNEL" | awk 'NR == 2 { print $1 + $2 }')
-    echo "the kernel with ${1:-no feature}: $size bytes, $2 KB at most"
-    [ "$size" -le $(($2 * 1000)) ]
+    echo "the kernel with ${1:-no feature}"
+    fits "$OKAL_KERNEL" $(($2 * 1000))
     okal-run "$(built "$suite/tests/cts" openkal-conformance.oke x86_64-openkal --features "$3")"
   }
   small=core,env,time,random,fs,process,task,terminal,timeout,region,exec,prof

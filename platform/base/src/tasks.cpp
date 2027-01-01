@@ -29,6 +29,7 @@ void free_gone() {
 
 struct Machine {
     // The kernel takes interrupts only where it asks for them.
+    static constexpr bool kInterrupted = false;
     struct Quiet {
         constexpr Quiet() {}
     };
@@ -51,11 +52,12 @@ struct Machine {
     }
 };
 constexpr unsigned kLines = 64;
-constinit okal::tasks::Scheduler<Machine, Task, kLines> g_tasks(g_first);
+constinit okal::tasks::Scheduler<Machine, Task, kLines> g_tasks;
 
 }  // namespace
 
 void base::begin_tasks() {
+    g_tasks.first(g_first);
     g_first.block_size = storage_size();
     g_first.block = static_cast<unsigned char*>(kal_alloc(g_first.block_size, 64));
     if (!g_first.block)

@@ -50,7 +50,7 @@ interface means: what was left out is missing when a program is linked or starte
 
 | Choice | From | over | to |
 |---|---|---|---|
-| how tasks run | in turns *(built)* | by priorities, the kernel's own work interrupted too | on several processors |
+| how tasks run | by when each is due, on one processor *(built)* | the kernel's long work interrupted too *(built)* | on several processors |
 | how programs are apart | one program *(built)* | by checks that a translation puts into the code, without an MMU | by address spaces *(built)* |
 | memory | fixed when the kernel is built | | given out by pages *(built)* |
 | interfaces | tasks, time, an end | those of `base` *(built)* | all of openkal *(built)* |
@@ -60,7 +60,7 @@ Five levels have names and a limit of size. Each has the tasks of the one before
 
 | Level | Has | For | Limit | Now |
 |---|---|---|---|---|
-| tasks | priorities, waiting at a word, a clock; no memory that is given out | sensors, control, microcontrollers | 3 KB | planned; a trial on 32-bit RISC-V is 1.1 KB with its program |
+| tasks | tasks and their claims, waiting at a word, a clock; no memory that is given out | sensors, control, microcontrollers | 3 KB | 2.6 KB on a Cortex-M3, 2.8 on 64-bit RISC-V, each with a sensor's program |
 | base | memory, streams, random numbers, arguments | one program | 16 KB | 12 KB on x86-64, with address spaces |
 | small | programs, files in memory, pipes, terminals | a device with one purpose | 150 KB | 136 KB |
 | system | all of openkal but devices | virtual machines, containers | 300 KB | 185 KB |
@@ -90,6 +90,14 @@ each of `connections` (22 KB), `copies` (12), `events` (13), `maps` (3), `secret
 - **One lock.** All shared state is behind one lock, held for the time of a call and never while waiting. Its word names
   who holds it. A worker may be taken away at any moment; one that was retired before changes nothing any more, and the
   lock is taken from it.
+- **Whoever is due first runs first** *(built, `platform/tasks`)*. A task is due a while after its turn began: 4 ms later, or 50 ms or a
+  second where it claims less (`kal_task_set_priority`). So one that waits goes before one that computes, one that claims
+  little has its turn all the same, and nobody is ready without end. An urgent task is always due. It is the earliest virtual
+  deadline first of BFS (C. Kolivas, 2009), in one line for each processor.
+- **Long work gives way.** An interrupt is taken where a program runs, and in the kernel between the pages it copies, gives back
+  or shares. Whoever holds the lock is due no later than whoever waits for it, and long work lets those that wait have the
+  lock between its parts. A task that sleeps goes on 3 µs late while another computes, and usually within 60 µs while
+  another writes 8 MiB at once.
 - **Bytes of a program pass one place.** An address of a program is a number to the kernel. Only the port's `read`, `write`,
   `clear` and `load` take it, and check it. A wrong pointer is an error of the call.
 - **What runs out is an answer** *(built)*. A call for which there is no memory says so, whatever it was for, and what was
@@ -128,7 +136,7 @@ Secrets are asked of the keeper, a task at a time. The kernel keeps none and ove
 | a virtual machine, x86-64 | address spaces | `base` | virtio, next; until then its files are those it was started with | built |
 | the same, arm64 and RISC-V | address spaces | `base` | virtio | after it |
 | a board with an MMU | address spaces | `base` | its own driver | the port is the same; a board is needed to try |
-| a microcontroller | nothing: one program | `base` alone | none | may be built beside the machine |
+| a microcontroller, Cortex-M or RISC-V | nothing: one program | `platform/tasks` alone | none | tasks and time built, in QEMU |
 
 The virtual machine is the one [openhal](https://github.com/openlifa/openhal) describes (part two): a console, a random
 source, disks and a network as virtio, an arm64 or x86-64 kernel started as a Linux is.
@@ -150,7 +158,7 @@ source, disks and a network as virtio, an arm64 or x86-64 kernel started as a Li
 - **Memory in one piece is not needed.** What lies in one piece and is not there so is mapped from single pages, with a page
   left out behind it. Every stack of the kernel lies so, 32 KiB each, and one that is too short is noticed at once.
 - **What runs is not written, and what is written does not run.** `openkal.exec` is the only way from one to the other.
-- **A task has a turn of 4 ms** where others wait. One processor is used so far, and what the kernel does is not interrupted.
+- **One processor is used** so far.
 
 ## 6. Devices
 
@@ -211,6 +219,9 @@ machine is read only by the version that kept it; a volume by every later one.
   which the cases of `tests` run on.
 - The store is written to a medium that records every write. The volume is read again from the state after each of them,
   with what was not flushed present, absent, present in part, and torn.
+- Every single failure: the same work is repeated, and each time the next thing the kernel asks its place for (a program's
+  bytes, memory, a task) is not done. The call says so, nothing is left behind, and the work is then done as before
+  (`tests/failures_test.cpp`).
 - Linked into a page, the cases of openkal-web run over it in Node, WebKit, Firefox and Chromium.
 
 ## 9. Alternatives
