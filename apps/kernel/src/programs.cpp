@@ -57,6 +57,8 @@ struct Runner {
     static constexpr std::size_t kDeepest = 16;
     std::vector<std::unique_ptr<State>> states;
     std::size_t depth = 0;
+    // In the call that goes on, memory of the program was to be used that has no page.
+    bool lacked = false;
 
     // Null where there is no memory for them. Those of the first are there from the beginning.
     void* deeper() {
@@ -190,12 +192,25 @@ Word call(const okal::names::Name& name, const void* state) {
     return name.function(a, b, c, d, e, f, g, h, static_cast<Word>(others));
 }
 
+using Reached = AddressSpace::Reached;
+
+// Uses the program's memory so, and once more where there was no page for it and files had some.
+Reached reached(const std::invocable auto& use) {
+    const Reached first = use();
+    return first == Reached::no_memory && let_go_filed() ? use() : first;
+}
+
 // A page is there now that was not, or not so; with the lock, for it may be a file's.
-AddressSpace::Mended mend(Size address) {
-    using enum AddressSpace::Mended;
+Reached mend(Size address) {
     const okal::Outside lock(here()->slot);
-    const AddressSpace::Mended first = own().mend(address);
-    return first == no_memory && let_go_filed() ? own().mend(address) : first;
+    return reached([&] { return own().mend(address); });
+}
+
+// What the kernel does with it for a call of the program.
+bool is_reached(const std::invocable auto& use) {
+    const Reached how = reached(use);
+    here()->lacked |= how == Reached::no_memory;
+    return how == Reached::yes;
 }
 
 // Goes on with the program until the call that began here returns.
@@ -223,13 +238,13 @@ Word run(void* state) {
                 break;
             case arch::trap_kind::page_fault:
                 switch (mend(why.addr)) {
-                    case AddressSpace::Mended::yes:
+                    case Reached::yes:
                         continue;
-                    case AddressSpace::Mended::no_memory:
+                    case Reached::no_memory:
                         say(name_here(), " is ended, for there is no memory for it at ",
                             Hex{why.addr});
                         fail(okal::cause::ended);
-                    case AddressSpace::Mended::not_allowed:
+                    case Reached::not_allowed:
                         break;
                 }
                 [[fallthrough]];
@@ -340,11 +355,11 @@ int place(const Whole& file, AddressSpace& space, Flat& flat) {
     for (Size at = flat.base; at < flat.filed; at += some.size()) {
         const Size now = std::min<Size>(some.size(), flat.filed - at);
         if (!file.read(at - flat.base, std::span(some).first(now)) ||
-            !space.write(at, some.data(), now))
+            space.write(at, some.data(), now) != Reached::yes)
             return okal::kNoMemory;
     }
     const Size table = entries::table();
-    if (!space.write(flat.table, &table, sizeof table))
+    if (space.write(flat.table, &table, sizeof table) != Reached::yes)
         return okal::kNoMemory;
     if (flat.writable != flat.base)
         space.protect(flat.base, flat.writable - flat.base, Rights::execute);
@@ -373,17 +388,17 @@ void begin_copy(unsigned program, unsigned from) {
     Ready task = space ? ready(program, *space) : Ready();
     AddressSpace* const original = space_of(from);
     if (!original || !task)
-        return okal::control::refused(program, okal::kNoMemory);
+        return void(okal::control::refused(program, okal::kNoMemory));
     // Others run meanwhile, and the original is there to the end of it.
     ++original->tasks;
     const bool is_copied = space->copy(*original);
     --original->tasks;
     forget(from);
     if (!is_copied)
-        return okal::control::refused(program, okal::kNoMemory);
+        return void(okal::control::refused(program, okal::kNoMemory));
     const unsigned slot = okal::control::begin_copy(program);
     if (!slot)
-        return okal::control::refused(program, okal::kNoMemory);
+        return void(okal::control::refused(program, okal::kNoMemory));
     spaces().emplace(program, std::move(space));
     start(std::move(task), slot);
 }
@@ -451,19 +466,23 @@ namespace okal {
 extern "C++" {
 
 bool port::read(void* to, Size from, Size size) {
-    return own().read(to, from, size);
+    return is_reached([&] { return own().read(to, from, size); });
 }
 bool port::write(Size to, const void* from, Size size) {
-    return own().write(to, from, size);
+    return is_reached([&] { return own().write(to, from, size); });
 }
 bool port::clear(Size to, Size size) {
-    return own().clear(to, size);
+    return is_reached([&] { return own().clear(to, size); });
 }
 bool port::load(Size address, std::uint32_t& value) {
-    std::uint32_t* const word = own().word(address, false);
-    if (word)
-        value = std::atomic_ref(*word).load();
-    return word != nullptr;
+    std::uint32_t* word = nullptr;
+    if (!is_reached([&] { return own().word(word, address, false); }))
+        return false;
+    value = std::atomic_ref(*word).load();
+    return true;
+}
+bool port::has_lacked() {
+    return std::exchange(here()->lacked, false);
 }
 
 // A page is taken as it is first touched. What is more than there is now is refused here, where
@@ -595,7 +614,8 @@ void port::request(unsigned process) {
 }
 void port::count(unsigned process, Size address) {
     AddressSpace* const space = space_of(process);
-    if (std::uint32_t* const word = space ? space->word(address, true) : nullptr)
+    std::uint32_t* word = nullptr;
+    if (space && space->word(word, address, true) == Reached::yes)
         std::atomic_ref(*word).fetch_add(1);
 }
 void port::ended(unsigned process, int status, int terminated) {

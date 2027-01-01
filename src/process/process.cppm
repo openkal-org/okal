@@ -188,6 +188,8 @@ struct Process : Object {
     unsigned tasks = 0;
     Size ran = 0;  // what its tasks that ended ran
     bool over = false;
+    // It was ended after it was started and before it began: nothing of it runs.
+    bool early = false;
     int status = 0;
     int terminated = kByItself;
     Queue over_queue;
@@ -273,9 +275,11 @@ void end_task(Task& task);
 void retire_slot(unsigned slot);
 // Nothing asks about the program any more.
 void forget_process(unsigned number);
-// The program is over: its tasks leave, and what it held is let go.
+// The program is over: its tasks leave, and what it held is let go. One that was started and has
+// not begun is over for whoever started it, and does not begin.
 void end_process(Process& process, int status, int terminated);
-// Asks it to end: a program that reads a word for it is told there, and any other is ended.
+// Asks it to end: a program that reads a word for it is told there, and any other is ended. A copy
+// of a program that reads one is told as it begins.
 void request_end(Process& process, int cause);
 
 // How long its tasks ran, all of them together. The place is not asked for the processor's time:
@@ -285,6 +289,8 @@ Size time_of(const Process& process);
 
 Ref<Unit> new_unit();
 void each_process(const std::function<void(Process&)>& done);
+// The unit's, and with them those that were started and have not begun.
+void each_of(const Unit& unit, const std::function<void(Process&)>& done);
 // Whether one program may ask about another: not from within what it is held to.
 bool sees(const Process& process, const Process& other);
 // What the unit's programs have of memory; and ends them all.

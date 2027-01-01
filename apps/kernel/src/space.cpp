@@ -241,116 +241,123 @@ void AddressSpace::show(Size address, std::byte* page) {
         set(address, *place, page, Rights::execute);
 }
 
-// The page of an address, as the program may use it; null where it may not, or there is no memory.
-std::byte* AddressSpace::page(Size address, bool writes) {
+// The page of an address, as the program may use it.
+AddressSpace::Reached AddressSpace::page(std::byte*& there, Size address, bool writes) {
     const auto* const found = address < kLimit ? area(address) : nullptr;
     if (!found || (writes && found->second.rights != Rights::write))
-        return nullptr;
+        return Reached::not_allowed;
     const Area& area = found->second;
     Table* const place = entry(address, true);
     if (!place)
-        return nullptr;
+        return Reached::no_memory;
     const Size begin = address / kPage * kPage;
-    std::byte* there = nullptr;
     if (arch::is_valid({*place})) {
         there = page_at(*place);
     } else if (!area.from) {
         there = Pages::take();
-        if (there)
-            set(begin, *place, there, area.rights);
-        return there;
+        if (!there)
+            return Reached::no_memory;
+        set(begin, *place, there, area.rights);
+        return Reached::yes;
     } else {
         there = filed(*area.from, area.at + (begin - found->first));
         if (!there)
-            return nullptr;
+            return Reached::no_memory;
         Pages::share(there);
         set(begin, *place, there, area.rights == Rights::write ? Rights::read : area.rights);
     }
     if (area.rights != Rights::write)
-        return there;
+        return Reached::yes;
     // It may be somebody else's as well, until one of them writes there.
     if (!Pages::is_shared(there)) {
         set(begin, *place, there, Rights::write);
-        return there;
+        return Reached::yes;
     }
     if (!writes)
-        return there;
+        return Reached::yes;
     std::byte* const own = Pages::take();
     if (!own)
-        return nullptr;
+        return Reached::no_memory;
     std::memcpy(own, there, kPage);
     Pages::let_go(there);
     set(begin, *place, own, Rights::write);
-    return own;
+    there = own;
+    return Reached::yes;
 }
 
-AddressSpace::Mended AddressSpace::mend(Size address) {
+AddressSpace::Reached AddressSpace::mend(Size address) {
     const auto* const found = address < kLimit ? area(address) : nullptr;
     if (!found)
-        return Mended::not_allowed;
+        return Reached::not_allowed;
     const Rights rights = found->second.rights;
     // What is there as it is to be was used in a way that it is not for.
     const Table* const place = entry(address, false);
     if (place && arch::is_valid({*place}) && (rights != Rights::write || is_writable(*place)))
-        return Mended::not_allowed;
+        return Reached::not_allowed;
     // One that reads a file's bytes need not have a copy of them: a write comes here again.
     const bool is_file = found->second.from && !(place && arch::is_valid({*place}));
-    return page(address, rights == Rights::write && !is_file) ? Mended::yes : Mended::no_memory;
+    std::byte* there = nullptr;
+    return page(there, address, rights == Rights::write && !is_file);
 }
 
-bool AddressSpace::read(void* to, Size from, Size size) {
+AddressSpace::Reached AddressSpace::read(void* to, Size from, Size size) {
     auto* bytes = static_cast<std::byte*>(to);
     const Size end = from + size;
     if (end < from)
-        return false;
+        return Reached::not_allowed;
     while (from < end) {
         const Size now = within(from, end);
-        const std::byte* const found = page(from, false);
-        if (!found)
-            return false;
+        std::byte* found = nullptr;
+        if (const Reached how = page(found, from, false); how != Reached::yes)
+            return how;
         std::memcpy(bytes, found + from % kPage, now);
         from += now, bytes += now;
         base::give_way();
     }
-    return true;
+    return Reached::yes;
 }
 
-bool AddressSpace::write(Size to, const void* from, Size size) {
+AddressSpace::Reached AddressSpace::write(Size to, const void* from, Size size) {
     const auto* bytes = static_cast<const std::byte*>(from);
     const Size end = to + size;
     if (end < to)
-        return false;
+        return Reached::not_allowed;
     while (to < end) {
         const Size now = within(to, end);
-        std::byte* const found = page(to, true);
-        if (!found)
-            return false;
+        std::byte* found = nullptr;
+        if (const Reached how = page(found, to, true); how != Reached::yes)
+            return how;
         std::memcpy(found + to % kPage, bytes, now);
         to += now, bytes += now;
         base::give_way();
     }
-    return true;
+    return Reached::yes;
 }
 
-bool AddressSpace::clear(Size to, Size size) {
+AddressSpace::Reached AddressSpace::clear(Size to, Size size) {
     const Size end = to + size;
     if (end < to)
-        return false;
+        return Reached::not_allowed;
     while (to < end) {
         const Size now = within(to, end);
-        std::byte* const found = page(to, true);
-        if (!found)
-            return false;
+        std::byte* found = nullptr;
+        if (const Reached how = page(found, to, true); how != Reached::yes)
+            return how;
         std::memset(found + to % kPage, 0, now);
         to += now;
         base::give_way();
     }
-    return true;
+    return Reached::yes;
 }
 
-std::uint32_t* AddressSpace::word(Size address, bool writes) {
-    std::byte* const found = address % sizeof(std::uint32_t) ? nullptr : page(address, writes);
-    return found ? reinterpret_cast<std::uint32_t*>(found + address % kPage) : nullptr;
+AddressSpace::Reached AddressSpace::word(std::uint32_t*& found, Size address, bool writes) {
+    if (address % sizeof(std::uint32_t))
+        return Reached::not_allowed;
+    std::byte* there = nullptr;
+    const Reached how = page(there, address, writes);
+    if (how == Reached::yes)
+        found = reinterpret_cast<std::uint32_t*>(there + address % kPage);
+    return how;
 }
 
 bool AddressSpace::copy(AddressSpace& other) {

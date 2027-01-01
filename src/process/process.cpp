@@ -274,8 +274,9 @@ void forget_process(unsigned number) {
 }
 
 void end_process(Process& process, int status, int terminated) {
-    if (process.over)
+    if (process.over && (process.begun || process.early))
         return;
+    process.early = process.over;
     process.over = true;
     process.status = status;
     process.terminated = terminated;
@@ -298,24 +299,28 @@ void end_process(Process& process, int status, int terminated) {
             ending->program_ended();
     process.endings.clear();
     process.over_queue.wake_all();
-    port::ended(process.number, status, terminated);
+    if (process.early)
+        process.begun_queue.wake_all();  // whoever keeps programs is told as it would begin it
+    else
+        port::ended(process.number, status, terminated);
     // What was to end with it does.
     std::vector<Ref<Process>> bound;
     for (const auto& [number, other] : everything().processes)
-        if (other->bound_to == process.number && !other->over)
+        if (other->bound_to == process.number)
             bound.push_back(other);
     for (const Ref<Process>& other : bound)
         end_process(*other, cause::ended, kByAnother);
 }
 
 void request_end(Process& process, int cause) {
-    if (process.over)
-        return;
     if (!process.requests)
         return end_process(process, cause, kByAnother);
+    if (process.over && process.begun)
+        return;
     process.cause = cause;
     ++process.requested;
-    port::request(process.number);
+    if (!process.over)
+        port::request(process.number);
 }
 
 Size time_of(const Process& process) {
@@ -335,14 +340,31 @@ Ref<Unit> new_unit() {
     return unit;
 }
 
-void each_process(const std::function<void(Process&)>& done) {
+namespace {
+
+void each_where(const std::function<bool(const Process&)>& is_meant,
+                const std::function<void(Process&)>& done) {
     // Whatever is done may end programs, and with them others.
     std::vector<Ref<Process>> all;
     for (const auto& [number, process] : everything().processes)
-        if (!process->over)
+        if (is_meant(*process))
             all.push_back(process);
     for (const Ref<Process>& process : all)
         done(*process);
+}
+
+}  // namespace
+
+void each_process(const std::function<void(Process&)>& done) {
+    each_where([](const Process& process) { return !process.over; }, done);
+}
+
+void each_of(const Unit& unit, const std::function<void(Process&)>& done) {
+    each_where(
+        [&](const Process& process) {
+            return process.unit.get() == &unit && (!process.over || !process.begun);
+        },
+        done);
 }
 
 bool sees(const Process& process, const Process& other) {
@@ -352,18 +374,12 @@ bool sees(const Process& process, const Process& other) {
 
 Size memory_of(const Unit& unit) {
     Size all = 0;
-    each_process([&](const Process& process) {
-        if (process.unit.get() == &unit)
-            all += process.backing.size();
-    });
+    each_of(unit, [&](const Process& process) { all += process.backing.size(); });
     return all;
 }
 
 void end_unit(const Unit& unit, int status, int terminated) {
-    each_process([&](Process& process) {
-        if (process.unit.get() == &unit)
-            end_process(process, status, terminated);
-    });
+    each_of(unit, [&](Process& process) { end_process(process, status, terminated); });
 }
 
 int give_handle(Guard& guard, Word out, Handle kind, Ref<Object> object) {

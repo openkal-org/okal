@@ -37,18 +37,19 @@ public:
     // A page of the kernel's that every program reads and may run.
     void show(okal::Size address, std::byte* page);
 
-    // Whether it may go on that failed at this address: a page is there now, as it is to be used;
-    // or why it may not.
-    enum class Mended { yes, not_allowed, no_memory };
-    Mended mend(okal::Size address);
+    // Whether memory of it could be used, or why it could not: it is not the program's to use so,
+    // or it is, and there is no page for it.
+    enum class Reached { yes, not_allowed, no_memory };
+    // What failed at this address may go on: a page is there now, as it is to be used.
+    Reached mend(okal::Size address);
 
-    // Bytes of it, as the program itself could move them; false where it could not, and then
-    // some of them may have been moved.
-    bool read(void* to, okal::Size from, okal::Size size);
-    bool write(okal::Size to, const void* from, okal::Size size);
-    bool clear(okal::Size to, okal::Size size);
-    // The word at an address, which is a multiple of its size; null where there is none.
-    std::uint32_t* word(okal::Size address, bool writes);
+    // Bytes of it, as the program itself could move them. Where it is not `yes', some of them may
+    // have been moved.
+    Reached read(void* to, okal::Size from, okal::Size size);
+    Reached write(okal::Size to, const void* from, okal::Size size);
+    Reached clear(okal::Size to, okal::Size size);
+    // The word at an address, which is a multiple of its size.
+    Reached word(std::uint32_t*& found, okal::Size address, bool writes);
 
     // The same memory as another's. What one of them writes the other does not see: the pages are
     // both's until then. False where there is no memory for the tables.
@@ -70,7 +71,7 @@ private:
     Table* entry(okal::Size address, bool makes);
     void divide(okal::Size at);
     const std::pair<const okal::Size, Area>* area(okal::Size address) const;
-    std::byte* page(okal::Size address, bool writes);
+    Reached page(std::byte*& found, okal::Size address, bool writes);
     void set(okal::Size address, Table& entry, std::byte* page, Rights rights);
     void each(Table* table, int level, okal::Size begin,
               const std::function<void(okal::Size, Table&)>& with);

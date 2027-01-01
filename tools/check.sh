@@ -32,6 +32,8 @@ fits() {  # FILE BYTES
 }
 
 if wants small; then
+  # An interrupt at each instruction at which one is taken.
+  (cd tests/interrupted && mcpp run --profile release --target riscv64-none-elf)
   # Tasks alone, on processors with nothing below them: the cases, and the size of a sensor's program with its kernel.
   for target in thumbv7m-none-eabi riscv64-none-elf; do
     (cd tests/alone && mcpp run --profile release --target "$target")

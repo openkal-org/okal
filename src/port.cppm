@@ -20,6 +20,9 @@ export extern "C++" {
     bool clear(Size to, Size size);
     // The word at an address of it, read as other tasks write it.
     bool load(Size address, std::uint32_t& value);
+    // Whether one of these was false, since this was last asked, for want of memory: what it was
+    // to use is the program's, and there is none to be had for it.
+    bool has_lacked();
 
     // A program's memory may be used here from now on, by it and by the kernel for it. False where
     // there is no more. What was provided already stays as it is.

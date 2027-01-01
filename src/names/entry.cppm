@@ -86,11 +86,16 @@ struct Entry<Result (*)(Parameters...)> {
         std::array<Word, std::max<std::size_t>(kCount, 8)> words{a, b, c, d, e, f, g, h};
         if constexpr (kCount > 8)
             if (!port::read(&words[8], as_size(stack), (kCount - 8) * sizeof(Word)))
-                return kInvalid;
+                return kFailed<kAnswer, kInvalid>;
         std::conditional_t<kLocks, Guard, Stack> held;
         if constexpr (std::is_same_v<decltype(held), Stack>)
             held.at = as_size(stack);
-        return run<kFunction>(held, words.data(), std::index_sequence_for<Parameters...>{});
+        const Word answer =
+            run<kFunction>(held, words.data(), std::index_sequence_for<Parameters...>{});
+        // What the program gave is not invalid where it was there to be used, and no memory was.
+        return port::has_lacked() && answer == kFailed<kAnswer, kInvalid>
+                   ? kFailed<kAnswer, kNoMemory>
+                   : answer;
     }
 private:
     template <auto kFunction, std::size_t... kAt>
