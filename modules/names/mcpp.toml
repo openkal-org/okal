@@ -2,14 +2,11 @@
 namespace   = "mcpplibs"
 name        = "okal-names"
 version     = "0.1.0"
-description = "The C names of openkal over okal: what makes a program that is linked with it one of openkal"
+description = "openkal's functions over okal as a program calls them, by a table or by their names: for a page's runner, and for a kernel that is entered by a trap"
 license     = "Apache-2.0"
 authors     = ["mcpplibs"]
 repo        = "https://github.com/openkal-org/okal"
-provides    = ["mcpp:kernel-abi=openkal"]
 
-# It is a package of its own because a build has one kernel-abi: what tests the library is itself a
-# program of another openkal.
 [dependencies]
 mcpplibs.okal = { path = "../.." }
 
