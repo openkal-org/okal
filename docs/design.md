@@ -98,6 +98,9 @@ each of `connections` (22 KB), `copies` (12), `events` (13), `maps` (3), `secret
   or shares. Whoever holds the lock is due no later than whoever waits for it, and long work lets those that wait have the
   lock between its parts. A task that sleeps goes on 3 µs late while another computes, and usually within 60 µs while
   another writes 8 MiB at once.
+- **An interrupt may come anywhere** *(tested at each instruction, `tests/interrupted`)*. On a RISC-V processor whose clock is the
+  instructions it ran, everything a task may ask is asked again and again, with an alarm one instruction further each time. Of 3,261
+  instructions an interrupt is taken at 887; it waits for 319 at most, which is the longest the order of the tasks is being changed.
 - **Bytes of a program pass one place.** An address of a program is a number to the kernel. Only the port's `read`, `write`,
   `clear` and `load` take it, and check it. A wrong pointer is an error of the call.
 - **What runs out is an answer** *(built)*. A call for which there is no memory says so, whatever it was for, and what was

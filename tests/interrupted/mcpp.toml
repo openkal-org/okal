@@ -1,0 +1,26 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal-interrupted-test"
+version     = "0.1.0"
+description = "An interrupt at each instruction of what tasks ask of their kernel, on a processor whose clock is the instructions it ran"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+
+[dependencies]
+openkal = "^0.27.0"
+openarch = { git = "https://github.com/openlifa/openarch", rev = "f4038878b8cf3085a868ce9073c5c95953ff9a1c" }
+mcpplibs.okal-tasks = { path = "../../platform/tasks", features = ["alone"] }
+
+[build]
+sources = ["src/main.cpp", "../../examples/tasks/src/virt.cpp"]
+
+[target.riscv64-none-elf]
+sysroot = ""
+
+[profile.release]
+opt = "z"
+lto = true
+
+[xlings.workspace]
+qemu-riscv = ""

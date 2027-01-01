@@ -1,0 +1,18 @@
+import mcpp;
+import std;
+
+// A machine of QEMU's whose clock goes on by 128 ns with each instruction: every run is the same. It takes an interrupt
+// between the blocks it makes of a program, each of which is one instruction here.
+int main() {
+    const char* const script = "../../examples/tasks/src/virt.ld";
+    mcpp::link_script(script);
+    mcpp::rerun_if_changed(script);
+    const char* const package = mcpp::xpkg_dir("xim", "qemu-riscv");
+    if (!package || !*package)
+        return 0;
+    mcpp::runner(std::format("{}/bin/qemu-system-riscv64", package).c_str());
+    for (const char* const word : {"-machine", "virt", "-bios", "none", "-accel", "tcg,one-insn-per-tb=on", "-icount",
+                                   "shift=7,sleep=off", "-nographic",
+                                   "-no-reboot", "-kernel"})
+        mcpp::runner(word);
+}
