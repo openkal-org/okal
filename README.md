@@ -12,9 +12,9 @@ and openkal's own suite decides everywhere whether it finds what it should.
  ───────────────────────── openkal ─────────────────────────
  system   files and volumes, processes, terminals, connections, rights
  ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ okal.port ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─
- base     tasks, time, memory, a console │ or what the place has of them
- ───────────────────── openhal, kernel view ─────────────────
- drivers  virtio │ firmware │ a board's own
+ base     tasks, memory, a start │ or what the place has of them
+ ─────── openarch ───────┬──────────── openhal ─────────────
+ the processor           │ drivers, in the kernel or as programs
 ```
 
 | Where | State |

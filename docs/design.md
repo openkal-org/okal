@@ -31,7 +31,9 @@ by one interface, the **port**. Everything else is there once, so a program find
 | **system** | files, mapped files, regions, processes, spaces, terminals, connections, datagrams, events, secrets | programs apart from each other; a disk and a network where there are any |
 
 `system` stands on the port. In a page the port is the page's, and there is no `base`: the browser has tasks, time and
-memory. On a machine the port stands on `base`, which is okal's scheduler and its drivers.
+memory. On a machine the port stands on `base`, which is okal's scheduler and its allocator. How a processor switches
+tasks, takes a trap and maps a page is [openarch](https://github.com/openlifa/openarch)'s, for every architecture; `base`
+decides who runs. *(For now it has x86-64 code of its own, which openarch's replaces.)*
 
 `base` by itself is for one program that is linked with it, on a processor without an MMU. An interface that is not there
 is missing when the program is linked (openkal, clause 6.1), so a composition needs no name in openkal. These two names
@@ -94,22 +96,48 @@ it maps openkal-image's loader, which was placed when the kernel was built, and 
 the program's own space and without rights. The loader is the one every other system uses. `kal_*` are entries of a page
 the kernel maps, and lead into it by a trap.
 
-## 6. Drivers
+## 6. Devices
 
-openhal describes a device from two sides, a program's (HAL) and a kernel's. okal uses the kernel's side for what the
-kernel itself needs, and that is three kinds: a **medium**, a **network** device, and a **console**. A driver is behind one
-small interface for each kind, whatever its hardware is, and comes and goes while the kernel runs.
+What the kernel needs of a device it asks by [openhal](https://github.com/openlifa/openhal)'s contract for its class: a
+**disk** under the volume, a **network card** under TCP/IP, a **console**. It depends on those declarations as it does on
+openkal's, and on no driver. Where the driver is, the kernel does not know, and its code is the same.
 
-Displays, sound, input and graphics are not the kernel's. A driver for one is a program that was given that device and
-nothing else: its registers, its interrupt, memory it may give to it. Others reach it by openhal's side for programs, as
-on every other system.
+| The driver is | How it is called | What gives it registers, an interrupt and memory |
+|---|---|---|
+| in the kernel | directly | `base` |
+| a program | by openhal's conversation, as any program uses a device | the kernel, as a directory it may open |
+
+- **One driver for both.** It is called, or told of an interrupt, and returns: it makes no task and does not wait. Whoever
+  puts a machine together chooses the place.
+- **Where they are by default.** Disk, network card and console are in the kernel, which needs them first. Displays,
+  sound, input and graphics are programs: the kernel gives them their device, and others use them as on every other system.
+- **A kernel that depends on a program for its disk** holds to rules. The driver comes from what the machine was started
+  with, not from that disk, and its memory is set aside. Each request has a bound. A driver that stood still or ended is
+  started again after the device was reset, and what was not flushed is written again in its order.
+- **Without an IOMMU** whoever may give memory to a device may write to all of it. A driver is then trusted with the whole
+  machine, wherever it runs.
 
 An ordinary computer or a telephone as a host is not aimed at now, and needs no other kernel later. There are three ways
 to one, and they can be mixed: okal in a virtual machine of the system there; a small Linux that has the hardware and gives
 it on as virtio; drivers of its own. What they need of the kernel is said here so that it is not built out of reach: devices
 that come and go, several processors, a system that sleeps, memory that is given to a device.
 
-## 7. How it is held to openkal
+## 7. A machine is a value *(planned)*
+
+All of a machine's state is in the kernel, its programs' memory and the volume, and what nobody foresees comes in by the
+port and the devices alone. So a machine can be kept, gone back to, and begun twice.
+
+| | What is kept | A page | A machine of its own |
+|---|---|---|---|
+| the volume | all files, by the place in the log that a name was given to | yes | yes |
+| the whole machine | the programs as they run, with the volume | no: an engine does not let a stack of WebAssembly be read | yes |
+| a run | what came in, so that the run can be repeated | for a program of one task | with one processor |
+
+One that is begun twice has the same random numbers in its programs' libraries, which the kernel cannot see; so the second
+is for trying, and not for keeping. Connections are broken in it, and the kernel's own source is seeded again. A whole
+machine is read only by the version that kept it; a volume by every later one.
+
+## 8. How it is held to openkal
 
 - openkal's conformance suite decides, in every place. What okal cannot do is an interface that is missing, a property or
   an error, and never a third behaviour.
@@ -119,7 +147,7 @@ that come and go, several processors, a system that sleeps, memory that is given
   with what was not flushed present, absent, present in part, and torn.
 - Linked into a page, the cases of openkal-web run over it in Node, WebKit, Firefox and Chromium.
 
-## 8. Alternatives
+## 9. Alternatives
 
 | | why not |
 |---|---|
