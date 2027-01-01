@@ -94,6 +94,9 @@ public:
     Kind* find(Handle kind, Word number) const {
         return static_cast<Kind*>(find(kind, number));
     }
+    std::size_t size() const {
+        return std::accumulate(count_.begin(), count_.end(), std::size_t{0});
+    }
     // Is given each object of that kind.
     template <class Kind>
     void each(Handle kind, const auto& what) const {

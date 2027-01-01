@@ -446,10 +446,10 @@ int spawn(Guard& guard, const Start& start) {
         if (terminal && terminal->foreground == own.unit)
             terminal->foreground = next.unit;
     }
-    if (formed && !guest::give(static_cast<Word>(how->job), own.handles.add(Handle::job, formed)))
-        return kInvalid;
-    const Word handle = own.handles.add(Handle::process, made<Held>(started, Held::How::started));
-    return guest::give(start.out, handle) ? kOk : kInvalid;
+    if (formed)
+        if (const int error = give_handle(guard, static_cast<Word>(how->job), Handle::job, formed))
+            return error;
+    return give_handle(guard, start.out, Handle::process, made<Held>(started, Held::How::started));
 }
 
 int start_copy(Guard& guard, Word entry, Word argument, Word stack, Word out) {
@@ -502,16 +502,19 @@ int start_copy(Guard& guard, Word entry, Word argument, Word stack, Word out) {
             return kInvalid;
     if (*next.begun)
         return refused(*next.begun);
-    const Word handle = own.handles.add(Handle::process, made<Held>(started, Held::How::started));
-    return guest::give(out, handle) ? kOk : kInvalid;
+    return give_handle(guard, out, Handle::process, made<Held>(started, Held::How::started));
 }
 
 int pipe(Guard& guard, Word reads, Word writes) {
     const Ref<Pipe> pipe = made<Pipe>();
     Handles& handles = guard.process().handles;
     const Word reading = handles.add(Handle::owned_stream, made<PipeEnd>(pipe, false));
-    const Word writing = handles.add(Handle::owned_stream, made<PipeEnd>(pipe, true));
-    return guest::give(reads, reading) && guest::give(writes, writing) ? kOk : kInvalid;
+    const int error = guest::give(reads, reading) ? give_handle(guard, writes, Handle::owned_stream,
+                                                                made<PipeEnd>(pipe, true))
+                                                  : kInvalid;
+    if (error)
+        handles.remove(Handle::owned_stream, reading);
+    return error;
 }
 
 int wait(Guard& guard, Word number, Word status, Word terminated, Size until) {
@@ -558,9 +561,7 @@ int end_as_requested(Guard& guard) {
 
 int itself(Guard& guard, Word out) {
     Process& process = guard.process();
-    const Word handle =
-        process.handles.add(Handle::process, made<Held>(Ref(&process), Held::How::itself));
-    return guest::give(out, handle) ? kOk : kInvalid;
+    return give_handle(guard, out, Handle::process, made<Held>(Ref(&process), Held::How::itself));
 }
 
 int open_id(Guard& guard, Size id, Word out) {
@@ -570,8 +571,7 @@ int open_id(Guard& guard, Size id, Word out) {
                                : nullptr;
     if (!found || found->over || !sees(own, *found))
         return kNotFound;
-    const Word handle = own.handles.add(Handle::process, made<Held>(Ref(found), Held::How::found));
-    return guest::give(out, handle) ? kOk : kInvalid;
+    return give_handle(guard, out, Handle::process, made<Held>(Ref(found), Held::How::found));
 }
 
 int info(Guard& guard, Word number, std::uint32_t wanted, Word out) {
@@ -699,9 +699,8 @@ int enter_unit(Guard& guard, Word at) {
         return kOk;
     }
     const Ref<Unit> unit = new_unit();
-    const Word handle = process.handles.add(Handle::job, made<HeldUnit>(unit, true));
-    if (!guest::give(at, handle))
-        return kInvalid;
+    if (const int error = give_handle(guard, at, Handle::job, made<HeldUnit>(unit, true)))
+        return error;
     process.unit = unit;
     return kOk;
 }
@@ -745,9 +744,8 @@ int create_unit(Guard& guard, Word out, Word reference, Word room, Word used) {
     if (const int error = write_reference(*unit, reference, room, used))
         return error;
     Process& process = guard.process();
-    const Word handle = process.handles.add(Handle::job, made<HeldUnit>(unit, true));
-    if (!guest::give(out, handle))
-        return kInvalid;
+    if (const int error = give_handle(guard, out, Handle::job, made<HeldUnit>(unit, true)))
+        return error;
     process.unit = unit;
     return kOk;
 }
@@ -771,8 +769,7 @@ int open_unit(Guard& guard, Word reference, Word length, Word out) {
         unit = made<Unit>();
         unit->number = to.what == Referred::What::unit ? to.number : 0;
     }
-    const Word handle = guard.process().handles.add(Handle::job, made<HeldUnit>(unit, false));
-    return guest::give(out, handle) ? kOk : kInvalid;
+    return give_handle(guard, out, Handle::job, made<HeldUnit>(unit, false));
 }
 
 int observe_unit(Guard& guard, Word number, Word reference, Word length, Word state) {

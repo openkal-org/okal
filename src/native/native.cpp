@@ -26,6 +26,12 @@ namespace {
 
 constexpr Size kMemory = Size{8} << 30;
 std::atomic<bool> g_is_short = false;
+std::atomic<Size> g_asked = 0, g_fails = 0;
+
+// Whether what is asked now is done.
+bool goes_well() {
+    return ++g_asked != g_fails.load();
+}
 
 Size clock_of(clockid_t which) {
     timespec now{};
@@ -68,15 +74,15 @@ public:
         return ::fstat(file_, &told) ? 0 : static_cast<Size>(told.st_size);
     }
     bool resize(Size size) override {
-        return ::ftruncate(file_, static_cast<off_t>(size)) == 0;
+        return goes_well() && ::ftruncate(file_, static_cast<off_t>(size)) == 0;
     }
     bool read(Size at, std::span<std::byte> to) override {
-        return ::pread(file_, to.data(), to.size(), static_cast<off_t>(at)) ==
-               static_cast<ssize_t>(to.size());
+        return goes_well() && ::pread(file_, to.data(), to.size(), static_cast<off_t>(at)) ==
+                                  static_cast<ssize_t>(to.size());
     }
     bool write(Size at, std::span<const std::byte> from) override {
-        return ::pwrite(file_, from.data(), from.size(), static_cast<off_t>(at)) ==
-               static_cast<ssize_t>(from.size());
+        return goes_well() && ::pwrite(file_, from.data(), from.size(), static_cast<off_t>(at)) ==
+                                  static_cast<ssize_t>(from.size());
     }
     bool flush() override {
         return ::fdatasync(file_) == 0;
@@ -149,33 +155,39 @@ const Begin g_begin [[gnu::init_priority(200)]];
 void native::be_short(bool value) {
     g_is_short = value;
 }
+Size native::fail(Size when) {
+    g_fails = when;
+    return g_asked.exchange(0);
+}
 
 extern "C++" {
 
 bool port::read(void* to, Size from, Size size) {
-    if (!from)
+    if (!from || !goes_well())
         return false;
     std::memcpy(to, reinterpret_cast<const void*>(from), size);
     return true;
 }
 bool port::write(Size to, const void* from, Size size) {
-    if (!to)
+    if (!to || !goes_well())
         return false;
     std::memcpy(reinterpret_cast<void*>(to), from, size);
     return true;
 }
 bool port::clear(Size to, Size size) {
+    if (!goes_well())
+        return false;
     std::memset(reinterpret_cast<void*>(to), 0, size);
     return true;
 }
 bool port::load(Size address, std::uint32_t& value) {
-    if (!address)
+    if (!address || !goes_well())
         return false;
     value = std::atomic_ref(*reinterpret_cast<std::uint32_t*>(address)).load();
     return true;
 }
 bool port::provide(unsigned, Size, Size) {
-    return true;
+    return goes_well();
 }
 // As in a page, whose memory never shrinks.
 bool port::withdraw(unsigned, Size, Size) {
@@ -185,7 +197,7 @@ bool port::memory(Size&, Size&) {
     return false;
 }
 bool port::is_short() {
-    return g_is_short;
+    return g_is_short || !goes_well();
 }
 bool port::protect(unsigned, Size, Size, Rights) {
     return false;
@@ -254,6 +266,8 @@ void port::leave() {
 }
 
 bool port::start(unsigned slot) {
+    if (!goes_well())
+        return false;
     const Task& task = *task_of(slot);
     pthread_attr_t attributes;
     ::pthread_attr_init(&attributes);

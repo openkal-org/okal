@@ -7,26 +7,12 @@ import okal.names;
 import okal.native;
 
 using namespace okal;
+using native::call;
 using namespace mcpplibs::mtest;
 
 namespace {
 
 constexpr auto kName = [](const names::Name& one) { return std::string_view(one.name); };
-
-Word call(std::string_view name, auto... given) {
-    std::array<Word, 9> all{};
-    std::size_t count = 0;
-    const auto word = [](auto value) {
-        if constexpr (std::is_pointer_v<decltype(value)>)
-            return reinterpret_cast<Word>(value);
-        else
-            return static_cast<Word>(value);
-    };
-    ((all[count++] = word(given)), ...);
-    const auto found = std::ranges::find(names::kAll, name, kName);
-    expect(fatal(found != names::kAll.end())) << name;
-    return std::apply(found->function, all);
-}
 
 // What a program that writes a line and ends calls.
 constexpr bool is_of_hello(std::string_view name) {

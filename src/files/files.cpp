@@ -465,11 +465,9 @@ int open_directory(Guard& guard, Name given, Word out) {
     if (found.node->kind != kind::directory)
         return found.node->kind == kind::link ? kPermission : kNotDirectory;
     base.directory->record('s', base.name);
-    const Word handle =
-        guard.process().handles.add(Handle::directory,
-                                    base.directory->beneath(found.node.as<Directory>(), base.name,
-                                                            found.rights));
-    return guest::give(out, handle) ? kOk : kInvalid;
+    return give_handle(guard, out, Handle::directory,
+                       base.directory->beneath(found.node.as<Directory>(), base.name,
+                                               found.rights));
 }
 
 int open(Guard& guard, Name given, Size flags, Word out) {
@@ -485,8 +483,7 @@ int open(Guard& guard, Name given, Size flags, Word out) {
     if (flags & open::anonymous) {
         if (given.length)
             return kInvalid;
-        const Word handle = handles.add(Handle::file, made<OpenFile>(made<File>(), flags));
-        return guest::give(out, handle) ? kOk : kInvalid;
+        return give_handle(guard, out, Handle::file, made<OpenFile>(made<File>(), flags));
     }
     const Named base = named(guard, given);
     if (base.error)
@@ -526,8 +523,7 @@ int open(Guard& guard, Name given, Size flags, Word out) {
         base.directory->record('r', base.name);
     if (flags & open::write)
         base.directory->record('w', base.name);
-    const Word handle = handles.add(Handle::file, made<OpenFile>(file, flags));
-    return guest::give(out, handle) ? kOk : kInvalid;
+    return give_handle(guard, out, Handle::file, made<OpenFile>(file, flags));
 }
 
 Volume::Found find_for(Guard& guard, Name given, bool follow, bool writes) {
@@ -936,9 +932,8 @@ int attenuate(Guard& guard, Word directory, Word rights_at, Word out) {
         record = made<Record>(Ref(file));
         guard.process().endings.push_back(made<RecordEnd>(Ref(file)));
     }
-    const Word handle =
-        handles.add(Handle::directory, opened->with(rights.flags, std::move(record)));
-    return guest::give(out, handle) ? kOk : kInvalid;
+    return give_handle(guard, out, Handle::directory,
+                       opened->with(rights.flags, std::move(record)));
 }
 
 // --- mapped files --------------------------------------------------------------------------------

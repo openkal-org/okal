@@ -107,9 +107,7 @@ int open_image(Guard& guard, Word out) {
     const Ref<Object> file = std::exchange(process.image_file, {});
     if (!file)
         return kNotFound;
-    const Word handle =
-        process.handles.add(Handle::file, made<OpenFile>(file.as<File>(), open::read));
-    return guest::give(out, handle) ? kOk : kInvalid;
+    return give_handle(guard, out, Handle::file, made<OpenFile>(file.as<File>(), open::read));
 }
 
 }  // namespace okal::names

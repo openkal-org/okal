@@ -262,8 +262,7 @@ int submit(Guard& guard, Word queue, Events::Operation operation) {
 }  // namespace
 
 int open(Guard& guard, Word out) {
-    const Word handle = guard.process().handles.add(Handle::event, made<Events>());
-    return guest::give(out, handle) ? kOk : kInvalid;
+    return give_handle(guard, out, Handle::event, made<Events>());
 }
 
 int read(Guard& guard, Word queue, Ref<Stream> stream, Word number, Word to, Word size, Word tag) {

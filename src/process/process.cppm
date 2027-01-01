@@ -291,6 +291,10 @@ bool sees(const Process& process, const Process& other);
 Size memory_of(const Unit& unit);
 void end_unit(const Unit& unit, int status, int terminated);
 
+// Gives the program a handle on what was made for it, at an address. Where it cannot be told there
+// is none.
+int give_handle(Guard& guard, Word out, Handle kind, Ref<Object> object);
+
 Size deadline(Size nanoseconds);
 // A deadline that has passed whenever it is asked about.
 inline constexpr Size kNow = 0;

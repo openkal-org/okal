@@ -113,11 +113,7 @@ int open(Guard& guard, Word out) {
         return kInvalid;
     if (!requests().there)
         return kNotFound;
-    const Word store = guard.process().handles.add(Handle::secret, made<Store>());
-    if (guest::give(out, store))
-        return kOk;
-    guard.process().handles.remove(Handle::secret, store);
-    return kInvalid;
+    return give_handle(guard, out, Handle::secret, made<Store>());
 }
 
 int put(Guard& guard, Word store, const Name& name, Word secret, Word length) {

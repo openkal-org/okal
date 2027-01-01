@@ -366,6 +366,15 @@ void end_unit(const Unit& unit, int status, int terminated) {
     });
 }
 
+int give_handle(Guard& guard, Word out, Handle kind, Ref<Object> object) {
+    Handles& handles = guard.process().handles;
+    const Word handle = handles.add(kind, std::move(object));
+    if (guest::give(out, handle))
+        return kOk;
+    handles.remove(kind, handle);
+    return kInvalid;
+}
+
 Size deadline(Size nanoseconds) {
     if (nanoseconds == kForever)
         return kForever;

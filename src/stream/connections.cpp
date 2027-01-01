@@ -481,8 +481,7 @@ namespace {
 int open_outside(Guard& guard, const Address& to, Word out, Size until);
 
 int give_connection(Guard& guard, Ref<Connection> connection, Word out) {
-    const Word handle = guard.process().handles.add(Handle::connection, std::move(connection));
-    return guest::give(out, handle) ? kOk : kInvalid;
+    return give_handle(guard, out, Handle::connection, std::move(connection));
 }
 
 // A name at which programs meet: one component of a directory the program holds.
@@ -507,9 +506,13 @@ int pair(Guard& guard, Size shape, Word first, Word second) {
     if (!known(shape))
         return kInvalid;
     Pair ends = new_pair(shape);
-    if (const int error = give_connection(guard, ends.first, first))
-        return error;
-    return give_connection(guard, ends.second, second);
+    Handles& handles = guard.process().handles;
+    const Word one = handles.add(Handle::connection, std::move(ends.first));
+    const int error =
+        guest::give(first, one) ? give_connection(guard, std::move(ends.second), second) : kInvalid;
+    if (error)
+        handles.remove(Handle::connection, one);
+    return error;
 }
 
 int listen(Guard& guard, Size shape, At at, Word out) {
@@ -544,8 +547,7 @@ int listen(Guard& guard, Size shape, At at, Word out) {
         listener->name->listener = listener.get();
         name.found.directory->add(name.found.name, listener->name);
     }
-    const Word handle = guard.process().handles.add(Handle::listener, listener);
-    return guest::give(out, handle) ? kOk : kInvalid;
+    return give_handle(guard, out, Handle::listener, listener);
 }
 
 Ref<Connection> next(Listener& listener) {
@@ -734,8 +736,7 @@ int open_datagram(Guard& guard, Word local, Word out) {
         return kExists;
     const Ref<Datagram> datagram = made<Datagram>(address);
     datagrams.emplace(address.port, datagram.get());
-    const Word handle = guard.process().handles.add(Handle::datagram, datagram);
-    return guest::give(out, handle) ? kOk : kInvalid;
+    return give_handle(guard, out, Handle::datagram, datagram);
 }
 
 int datagram_local(Guard& guard, Word number, Word out) {
