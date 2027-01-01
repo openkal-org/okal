@@ -1,0 +1,17 @@
+[package]
+namespace   = "mcpplibs"
+name        = "okal"
+version     = "0.1.0"
+description = "A kernel whose programs are openkal's: files, processes, tasks, streams and connections by one implementation, over a small port for each place it runs in"
+license     = "Apache-2.0"
+authors     = ["mcpplibs"]
+repo        = "https://github.com/openkal-org/okal"
+
+[dependencies]
+mcpplibs.openkal = "0.27.7"
+
+[build]
+sources = ["src/**/*.cppm", "src/**/*.cpp"]
+
+[targets.okal]
+kind = "lib"
